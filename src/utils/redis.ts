@@ -1,4 +1,3 @@
 import { Redis } from "ioredis";
-import { connection } from "./queue-config.js";
 
-export const redis = new Redis(connection as any);
+export const redis = new Redis(process.env.REDIS_URL!);

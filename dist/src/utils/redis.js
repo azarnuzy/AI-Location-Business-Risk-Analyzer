@@ -1,3 +1,3 @@
 import { Redis } from "ioredis";
-import { connection } from "./queue-config.js";
-export const redis = new Redis(connection);
+// Menggunakan named import ( { Redis } ) untuk mencegah error TypeScript di mode NodeNext
+export const redis = new Redis(process.env.REDIS_URL);
