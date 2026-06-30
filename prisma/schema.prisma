@@ -1,0 +1,28 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model LocationRisk {
+  id                Int      @id @default(autoincrement())
+  locationName      String
+  businessType      String
+  targetSegment     String?
+  investmentScale   String?
+  additionalContext String?
+  status            String   @default("PENDING")
+  riskScore         Int?
+  reportPath        String?
+  errorMessage      String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
