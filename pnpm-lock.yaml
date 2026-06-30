@@ -10,10 +10,10 @@ importers:
     dependencies:
       '@anvia/core':
         specifier: ^0.11.0
-        version: 0.11.0
+        version: 0.11.1
       '@anvia/openai':
         specifier: ^0.3.14
-        version: 0.3.14(@anvia/core@0.11.0)(ws@8.21.0)(zod@4.4.3)
+        version: 0.3.14(@anvia/core@0.11.1)(ws@8.21.0)(zod@4.4.3)
       '@hono/node-server':
         specifier: ^2.0.6
         version: 2.0.6(hono@4.12.27)
@@ -63,8 +63,8 @@ importers:
 
 packages:
 
-  '@anvia/core@0.11.0':
-    resolution: {integrity: sha512-mtqpIDm7qrnfXY6A5ZFAgiJOm71iE0uYX888aYQ/Cf8bWsaCnYl5CBX+NW5PEi6GHy5WZ2FxLhxI03Q+2rGTVw==}
+  '@anvia/core@0.11.1':
+    resolution: {integrity: sha512-QTE8C3TRZzGx1wStkXisArqYHvyhWaLRovW37xVLXVCvl6g0OwY+Dn/1eZxnZ21gm64Ji5boEYjZl23YrP2PQw==}
 
   '@anvia/openai@0.3.14':
     resolution: {integrity: sha512-IkpNTJivRCFiMmN5zDhBEIsgcJo/p3ggd4bNQWd9dBFdgYAdNS9Mr2IibWFPz3whVbXobtNXvx3avP2/Kihazw==}
@@ -1826,7 +1826,7 @@ packages:
 
 snapshots:
 
-  '@anvia/core@0.11.0':
+  '@anvia/core@0.11.1':
     dependencies:
       '@modelcontextprotocol/sdk': 1.29.0(zod@4.4.3)
       pdfjs-dist: 6.1.200
@@ -1837,9 +1837,9 @@ snapshots:
       - '@cfworker/json-schema'
       - supports-color
 
-  '@anvia/openai@0.3.14(@anvia/core@0.11.0)(ws@8.21.0)(zod@4.4.3)':
+  '@anvia/openai@0.3.14(@anvia/core@0.11.1)(ws@8.21.0)(zod@4.4.3)':
     dependencies:
-      '@anvia/core': 0.11.0
+      '@anvia/core': 0.11.1
       openai: 6.45.0(ws@8.21.0)(zod@4.4.3)
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
