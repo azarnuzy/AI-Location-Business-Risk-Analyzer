@@ -1,7 +1,6 @@
 import { redis } from "./redis.js";
 export async function geocode(locationName) {
     const cacheKey = `geo:${locationName}`;
-    // 1. Check Redis: jika ada di cache, langsung return
     try {
         const cachedData = await redis.get(cacheKey);
         if (cachedData) {
@@ -18,8 +17,7 @@ export async function geocode(locationName) {
         url.searchParams.append("limit", "1");
         const response = await fetch(url.toString(), {
             headers: {
-                // Nominatim requires a specific User-Agent
-                "User-Agent": "second-assignment-project/1.0",
+                "User-Agent": "location-risk/1.0",
             },
         });
         if (!response.ok) {
@@ -30,14 +28,12 @@ export async function geocode(locationName) {
         if (!data || data.length === 0) {
             return null;
         }
-        // Nominatim returns lat and lon as strings
         const lat = parseFloat(data[0].lat);
         const lng = parseFloat(data[0].lon);
         if (isNaN(lat) || isNaN(lng)) {
             return null;
         }
         const result = { lat, lng };
-        // 3. Simpan ke Redis dengan TTL 24 jam (86400 detik)
         try {
             await redis.set(cacheKey, JSON.stringify(result), "EX", 86400);
         }
