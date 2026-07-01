@@ -8,6 +8,7 @@ export function buildContext(input: {
   umkData: string; // hasil Tavily search UMK
   areaNewsData: string; // hasil Tavily search berita kawasan
   poiData: string; // hasil Overpass
+  bpsStatistics: string; // hasil fetchBpsStatistics(...).contextText
 }): string {
   const {
     locationName,
@@ -19,6 +20,7 @@ export function buildContext(input: {
     umkData,
     areaNewsData,
     poiData,
+    bpsStatistics,
   } = input;
 
   let context = `### Informasi Profil Bisnis & Lokasi\n`;
@@ -50,5 +52,9 @@ export function buildContext(input: {
   context += `\n### 3. Berita Kawasan & Sentimen Lingkungan\n`;
   context += `${areaNewsData}\n`;
 
+  context += `\n### 4. Statistik Resmi BPS\n`;
+  context += `${bpsStatistics}\n`;
+
   return context;
 }
+

@@ -1,5 +1,5 @@
 export function buildContext(input) {
-    const { locationName, businessType, targetSegment, investmentScale, additionalContext, coordinates, umkData, areaNewsData, poiData, } = input;
+    const { locationName, businessType, targetSegment, investmentScale, additionalContext, coordinates, umkData, areaNewsData, poiData, bpsStatistics, } = input;
     let context = `### Informasi Profil Bisnis & Lokasi\n`;
     context += `- **Lokasi Target**: ${locationName}\n`;
     context += `- **Jenis Bisnis**: ${businessType}\n`;
@@ -21,5 +21,7 @@ export function buildContext(input) {
     context += `${umkData}\n`;
     context += `\n### 3. Berita Kawasan & Sentimen Lingkungan\n`;
     context += `${areaNewsData}\n`;
+    context += `\n### 4. Statistik Resmi BPS\n`;
+    context += `${bpsStatistics}\n`;
     return context;
 }

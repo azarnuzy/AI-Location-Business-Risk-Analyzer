@@ -6,3 +6,38 @@ export const LocationRiskRequestSchema = z.object({
     investmentScale: z.string().optional(),
     additionalContext: z.string().optional(),
 });
+export const DemographicAnalysisSchema = z.object({
+    estimatedPopulation: z.string().describe("Jumlah penduduk provinsi — WAJIB mengutip angka resmi BPS dari context (bagian Statistik BPS) jika tersedia, jangan estimasi sendiri"),
+    umkAmount: z.string().describe("UMK/UMR kota dari data Tavily"),
+    purchasingPower: z.string().describe("Daya beli dan profil konsumen lokal, rujuk ke Pengeluaran per Kapita / Gini Ratio BPS jika tersedia di context"),
+    economicTrends: z.string().describe("Tren ekonomi kawasan, rujuk ke pertumbuhan PDRB / inflasi BPS jika tersedia di context"),
+    summary: z.string().describe("Ringkasan analisis demografis singkat")
+});
+export const CompetitiveAnalysisSchema = z.object({
+    competitorCount: z.number().describe("Jumlah kompetitor langsung dalam radius 1km"),
+    marketSaturation: z.enum(["rendah", "sedang", "tinggi"]).describe("Level saturasi pasar"),
+    differentiation: z.array(z.string()).describe("Daftar diferensiasi yang bisa diambil"),
+    marketPlayers: z.string().describe("Pemain dominan di area jika ada"),
+    competitiveAdvantage: z.string().describe("Keunggulan kompetitif yang realistis")
+});
+export const AccessibilityAnalysisSchema = z.object({
+    proximityToUniversities: z.string().describe("Jarak dan jumlah universitas/sekolah"),
+    proximityToOffices: z.string().describe("Jarak dan jumlah perkantoran"),
+    proximityToTransit: z.string().describe("Jarak dan jenis transportasi umum terdekat"),
+    estimatedFootTraffic: z.string().describe("Estimasi foot traffic dan peak hours"),
+    accessibilityStrengths: z.array(z.string()).describe("Kekuatan aksesibilitas lokasi"),
+    accessibilityWeaknesses: z.array(z.string()).describe("Kelemahan aksesibilitas lokasi")
+});
+export const RiskAssessmentSchema = z.object({
+    populationDensityScore: z.number().min(1).max(10).describe("Skor 1-10"),
+    purchasingPowerScore: z.number().min(1).max(10).describe("Skor 1-10"),
+    competitionScore: z.number().min(1).max(10).describe("Skor 1-10 (tinggi = kompetisi rendah = baik)"),
+    accessibilityScore: z.number().min(1).max(10).describe("Skor 1-10"),
+    growthPotentialScore: z.number().min(1).max(10).describe("Skor 1-10"),
+    overallRiskScore: z.number().min(1).max(10).describe("Rata-rata semua skor, nilai final"),
+    riskLevel: z.enum(["Low", "Medium", "High", "Critical"]).describe("Overall risk level"),
+    verdict: z.enum(["Go", "Conditional Go", "No-Go"]).describe("Rekomendasi final"),
+    mainOpportunity: z.string().describe("Peluang terbesar"),
+    mainThreat: z.string().describe("Risiko terbesar"),
+    immediateActions: z.array(z.string()).describe("3 action items jika go")
+});
