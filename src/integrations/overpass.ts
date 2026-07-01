@@ -1,4 +1,4 @@
-import { redis } from "./redis.js";
+import { redis } from "../utils/redis.js";
 
 interface OverpassElement {
   type: string;

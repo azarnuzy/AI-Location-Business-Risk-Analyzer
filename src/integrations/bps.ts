@@ -1,4 +1,4 @@
-import { redis } from "./redis.js";
+import { redis } from "../utils/redis.js";
 
 export interface BpsIndicator {
   title: string;

@@ -1,9 +1,9 @@
 import { Worker } from "bullmq";
 import { AILOCATIONRISK_QUEUE_NAME, connection } from "../../utils/queue-config.js";
-import { geocode } from "../../utils/nominatim.js";
-import { tavilySearch } from "../../utils/tavily.js";
-import { queryPOI } from "../../utils/overpass.js";
-import { fetchBpsStatistics } from "../../utils/bps.js";
+import { geocode } from "../../integrations/nominatim.js";
+import { tavilySearch } from "../../integrations/tavily.js";
+import { queryPOI } from "../../integrations/overpass.js";
+import { fetchBpsStatistics } from "../../integrations/bps.js";
 import { buildContext } from "../../utils/context-builder.js";
 import { generateReport, updateRiskStatus } from "./services.js";
 import { mkdir } from "fs/promises";
