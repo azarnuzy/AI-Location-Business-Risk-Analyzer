@@ -11,6 +11,7 @@ import { buildContext } from "../../utils/context-builder.js";
 import { generateReport, updateRiskStatus } from "./services.js";
 import { mkdir } from "fs/promises";
 import { mdToPdf } from "md-to-pdf";
+import { createLogger } from "../../utils/logger.js";
 
 export const locationRiskWorker = new Worker(
   AILOCATIONRISK_QUEUE_NAME,
@@ -24,11 +25,16 @@ export const locationRiskWorker = new Worker(
       additionalContext,
     } = job.data;
 
+    const logger = createLogger(`Job ${job.id} | ${locationName}`);
+
     try {
+      logger.info(`Memulai proses analisis risiko lokasi...`);
+      
       // 2. Update DB: status → "PROCESSING"
       await updateRiskStatus(locationRiskId, "PROCESSING");
 
       // 3. Fetch data eksternal [secara PARALLEL dengan Promise.all]
+      logger.info(`Mengambil data eksternal (Geocoding & Berita)...`);
       const currentYear = new Date().getFullYear();
       const umkQuery = `UMK UMR ${locationName} ${currentYear}`;
       const newsQuery = `perkembangan kawasan ${locationName} bisnis properti`;
@@ -42,14 +48,18 @@ export const locationRiskWorker = new Worker(
       if (!geocodeResult) {
         throw new Error("Gagal mendapatkan koordinat untuk lokasi tersebut.");
       }
+      logger.success(`Data geocoding berhasil didapat (${geocodeResult.lat}, ${geocodeResult.lng}).`);
 
       // 4. Setelah step 3 selesai [secara PARALLEL]
+      logger.info(`Mengambil data POI (Overpass) dan demografi (BPS)...`);
       const [poiData, bpsData] = await Promise.all([
         queryPOI(geocodeResult.lat, geocodeResult.lng, businessType),
         fetchBpsStatistics(geocodeResult.province),
       ]);
+      logger.success(`Data POI dan BPS berhasil didapatkan.`);
 
       // 5. Bangun context string
+      logger.info(`Membangun context data untuk AI...`);
       const context = buildContext({
         locationName,
         businessType,
@@ -66,6 +76,7 @@ export const locationRiskWorker = new Worker(
       const currentDate = new Date().toISOString();
 
       // 6 & 7. Run 4 SPECIALIST ANALYSTS via generateReport
+      logger.info(`Menjalankan AI Specialist Analysts (Proses AI bisa memakan waktu)...`);
       const report = await generateReport(
         context,
         currentDate,
@@ -73,20 +84,26 @@ export const locationRiskWorker = new Worker(
         businessType,
         bpsData.indicators,
       );
+      logger.success(`Laporan AI berhasil dibuat dengan skor risiko: ${report.riskScore}`);
 
       // 9. Convert Markdown → PDF
+      logger.info(`Mengkonversi laporan ke PDF...`);
       await mkdir("reports", { recursive: true });
       const reportPath = `reports/${locationRiskId}.pdf`;
 
       await mdToPdf({ content: report.markdown }, { dest: reportPath });
+      logger.success(`File PDF berhasil disimpan: ${reportPath}`);
 
       // 10 & 11. Update DB: status → "COMPLETED", reportPath, riskScore
+      logger.info(`Memperbarui status database ke COMPLETED...`);
       await updateRiskStatus(locationRiskId, "COMPLETED", {
         reportPath,
         riskScore: report.riskScore,
       });
+      logger.success(`🎉 Job selesai sepenuhnya!`);
     } catch (error: any) {
       // 12. Jika ada error di step manapun
+      logger.error(`Terjadi kesalahan selama proses: ${error.message}`, error);
       await updateRiskStatus(locationRiskId, "FAILED", {
         errorMessage: error.message || "Unknown error occurred",
       });

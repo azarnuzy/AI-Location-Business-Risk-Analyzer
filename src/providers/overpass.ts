@@ -1,4 +1,5 @@
 import { redis } from "../utils/redis.js";
+import { globalLogger } from "../utils/logger.js";
 
 interface OverpassElement {
   type: string;
@@ -21,11 +22,14 @@ export async function queryPOI(
   try {
     const cachedData = await redis.get(cacheKey);
     if (cachedData) {
+      globalLogger.info(`[Overpass] Using cached POI data for: ${lat}, ${lng}, ${businessType}`);
       return cachedData;
     }
   } catch (error) {
-    console.error("Redis get error:", error);
+    globalLogger.error(`[Overpass] Redis get error`, error);
   }
+
+  globalLogger.info(`[Overpass] Fetching POI data for: ${lat}, ${lng}, ${businessType}`);
 
   // 2. OverpassQL query
   const query = `
@@ -46,10 +50,17 @@ export async function queryPOI(
     // 3. Fetch from Overpass API
     const response = await fetch("https://overpass-api.de/api/interpreter", {
       method: "POST",
+      headers: {
+        "Content-Type": "text/plain",
+        "User-Agent": "location-risk-endpoint/1.0",
+        Accept: "application/json",
+        "Accept-Language": "en-US",
+      },
       body: query,
     });
 
     if (!response.ok) {
+      globalLogger.error(`[Overpass] API error: ${response.statusText}`);
       throw new Error(`Overpass API error: ${response.statusText}`);
     }
 
@@ -88,13 +99,14 @@ export async function queryPOI(
     // 6. Simpan ke Redis dengan TTL 6 jam (21600 detik)
     try {
       await redis.set(cacheKey, summary, "EX", 21600);
+      globalLogger.success(`[Overpass] Found POIs: ${competitorCount} competitors, ${schoolCount} schools, ${officeCount} offices, ${transportCount} stations`);
     } catch (error) {
-      console.error("Redis set error:", error);
+      globalLogger.error(`[Overpass] Redis set error`, error);
     }
 
     return summary;
   } catch (error) {
-    console.error("Overpass query error:", error);
+    globalLogger.error(`[Overpass] Query error`, error);
     return "Gagal mengambil data POI untuk area ini.";
   }
 }

@@ -29,16 +29,19 @@ export async function generateReport(
       instructions: getDemographicAnalystPrompt(date),
       input: context,
       schema: DemographicAnalysisSchema,
+      maxTokens: 500,
     }),
     createParsedCompletion(model, {
       instructions: getCompetitiveAnalystPrompt(date),
       input: context,
       schema: CompetitiveAnalysisSchema,
+      maxTokens: 500,
     }),
     createParsedCompletion(model, {
       instructions: getAccessibilityAnalystPrompt(date),
       input: context,
       schema: AccessibilityAnalysisSchema,
+      maxTokens: 500,
     }),
   ]);
 
@@ -58,6 +61,7 @@ export async function generateReport(
         accessibility: accessibility.data,
       }),
     schema: RiskAssessmentSchema,
+    maxTokens: 500,
   });
 
   if (!riskAssessment) {

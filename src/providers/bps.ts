@@ -1,4 +1,5 @@
 import { redis } from "../utils/redis.js";
+import { globalLogger } from "../utils/logger.js";
 
 export interface BpsIndicator {
   title: string;
@@ -69,13 +70,13 @@ async function bpsFetch<T>(path: string): Promise<T | null> {
     });
 
     if (!response.ok) {
-      console.error(`BPS API error: ${response.statusText}`);
+      globalLogger.error(`[BPS] API error: ${response.statusText}`);
       return null;
     }
 
     return (await response.json()) as T;
   } catch (error) {
-    console.error("BPS fetch error:", error);
+    globalLogger.error(`[BPS] Fetch error`, error);
     return null;
   }
 }
@@ -86,11 +87,14 @@ async function getProvinceDomains(): Promise<BpsDomain[]> {
   try {
     const cachedData = await redis.get(cacheKey);
     if (cachedData) {
+      globalLogger.info(`[BPS] Using cached province domains`);
       return JSON.parse(cachedData);
     }
   } catch (error) {
-    console.error("Redis get error:", error);
+    globalLogger.error(`[BPS] Redis get error`, error);
   }
+
+  globalLogger.info(`[BPS] Fetching province domains from API`);
 
   const result = await bpsFetch<BpsListResponse<BpsDomain>>("domain/type/prov");
   const domains = result?.data?.[1] ?? [];
@@ -98,8 +102,9 @@ async function getProvinceDomains(): Promise<BpsDomain[]> {
   if (domains.length > 0) {
     try {
       await redis.set(cacheKey, JSON.stringify(domains), "EX", 604800);
+      globalLogger.success(`[BPS] Successfully fetched and cached province domains`);
     } catch (error) {
-      console.error("Redis set error:", error);
+      globalLogger.error(`[BPS] Redis set error`, error);
     }
   }
 
@@ -134,11 +139,14 @@ export async function getStrategicIndicators(
   try {
     const cachedData = await redis.get(cacheKey);
     if (cachedData) {
+      globalLogger.info(`[BPS] Using cached indicators for domain: ${domainId}`);
       return JSON.parse(cachedData);
     }
   } catch (error) {
-    console.error("Redis get error:", error);
+    globalLogger.error(`[BPS] Redis get error`, error);
   }
+
+  globalLogger.info(`[BPS] Fetching indicators for domain: ${domainId}`);
 
   const firstPage = await bpsFetch<BpsListResponse<BpsIndicatorRaw>>(
     `list/model/indicators/domain/${domainId}/page/1`,
@@ -178,8 +186,9 @@ export async function getStrategicIndicators(
 
   try {
     await redis.set(cacheKey, JSON.stringify(indicators), "EX", 43200);
+    globalLogger.success(`[BPS] Successfully fetched and cached ${indicators.length} indicators for domain: ${domainId}`);
   } catch (error) {
-    console.error("Redis set error:", error);
+    globalLogger.error(`[BPS] Redis set error`, error);
   }
 
   return indicators;
@@ -221,7 +230,7 @@ export async function fetchBpsStatistics(
       contextText: formatBpsStatistics(indicators, provinceName),
     };
   } catch (error) {
-    console.error("BPS statistics fetch error:", error);
+    globalLogger.error(`[BPS] Statistics fetch error`, error);
     return { indicators: [], contextText: FALLBACK_TEXT };
   }
 }
