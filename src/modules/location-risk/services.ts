@@ -2,7 +2,6 @@ import { createParsedCompletion } from "@anvia/core";
 import { generateMarkdownReport } from "./markdown-generator.js";
 import { model } from "../../utils/openai-config.js";
 import { prisma } from "../../utils/prisma.js";
-import type { BpsIndicator } from "../../providers/bps.js";
 import {
   DemographicAnalysisSchema,
   CompetitiveAnalysisSchema,
@@ -21,7 +20,6 @@ export async function generateReport(
   date: string,
   locationName: string,
   businessType: string,
-  bpsIndicators: BpsIndicator[],
 ) {
   // Fan-out: Run the 3 domain specialists in parallel
   const [demographic, competitive, accessibility] = await Promise.all([
@@ -29,19 +27,16 @@ export async function generateReport(
       instructions: getDemographicAnalystPrompt(date),
       input: context,
       schema: DemographicAnalysisSchema,
-      maxTokens: 500,
     }),
     createParsedCompletion(model, {
       instructions: getCompetitiveAnalystPrompt(date),
       input: context,
       schema: CompetitiveAnalysisSchema,
-      maxTokens: 500,
     }),
     createParsedCompletion(model, {
       instructions: getAccessibilityAnalystPrompt(date),
       input: context,
       schema: AccessibilityAnalysisSchema,
-      maxTokens: 500,
     }),
   ]);
 
@@ -61,7 +56,6 @@ export async function generateReport(
         accessibility: accessibility.data,
       }),
     schema: RiskAssessmentSchema,
-    maxTokens: 500,
   });
 
   if (!riskAssessment) {
@@ -77,7 +71,6 @@ export async function generateReport(
     competitive: competitive.data,
     accessibility: accessibility.data,
     riskAssessment: riskAssessment.data,
-    bpsIndicators,
   });
 
   return {

@@ -82,7 +82,6 @@ export const locationRiskWorker = new Worker(
         currentDate,
         locationName,
         businessType,
-        bpsData.indicators,
       );
       logger.success(`Laporan AI berhasil dibuat dengan skor risiko: ${report.riskScore}`);
 

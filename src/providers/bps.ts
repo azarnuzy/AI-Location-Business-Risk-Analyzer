@@ -39,6 +39,29 @@ const BPS_API_BASE = "https://webapi.bps.go.id/v1/api";
 const BPS_USER_AGENT = "location-risk-endpoint/1.0";
 const FALLBACK_TEXT = "Data statistik BPS tidak tersedia untuk lokasi ini.";
 
+// BPS mengembalikan puluhan indikator strategis per domain (mis. nilai ekspor-impor,
+// indeks harga petani, statistik hotel, indeks demokrasi) yang tidak relevan untuk
+// menilai kelayakan lokasi bisnis. Kita hanya loloskan indikator yang benar-benar
+// menjelaskan ukuran pasar, daya beli, dan tren ekonomi lokal.
+const RELEVANT_INDICATOR_KEYWORDS = [
+  "jumlah penduduk provinsi",
+  "kepadatan penduduk",
+  "pengeluaran per kapita",
+  "gini ratio",
+  "pertumbuhan ekonomi",
+  "inflasi",
+  "tingkat pengangguran terbuka",
+  "persentase penduduk miskin",
+  "tingkat partisipasi angkatan kerja",
+];
+
+function isBusinessRelevantIndicator(title: string): boolean {
+  const normalized = title.toLowerCase();
+  return RELEVANT_INDICATOR_KEYWORDS.some((keyword) =>
+    normalized.includes(keyword),
+  );
+}
+
 // Kasus di mana nama provinsi dari Nominatim (OSM) beda penulisan dengan domain_name BPS
 const PROVINCE_ALIASES: Record<string, string> = {
   jakarta: "dki jakarta",
@@ -176,17 +199,19 @@ export async function getStrategicIndicators(
     }
   }
 
-  const indicators: BpsIndicator[] = rawItems.map((item) => ({
-    title: item.title,
-    value: item.value,
-    unit: item.unit,
-    periode: item.periode,
-    data_source: item.data_source,
-  }));
+  const indicators: BpsIndicator[] = rawItems
+    .map((item) => ({
+      title: item.title,
+      value: item.value,
+      unit: item.unit,
+      periode: item.periode,
+      data_source: item.data_source,
+    }))
+    .filter((indicator) => isBusinessRelevantIndicator(indicator.title));
 
   try {
     await redis.set(cacheKey, JSON.stringify(indicators), "EX", 43200);
-    globalLogger.success(`[BPS] Successfully fetched and cached ${indicators.length} indicators for domain: ${domainId}`);
+    globalLogger.success(`[BPS] Successfully fetched and cached ${indicators.length} relevant indicators for domain: ${domainId}`);
   } catch (error) {
     globalLogger.error(`[BPS] Redis set error`, error);
   }

@@ -1,4 +1,3 @@
-import type { BpsIndicator } from "../../providers/bps.js";
 import type {
   DemographicAnalysisResult,
   CompetitiveAnalysisResult,
@@ -14,7 +13,6 @@ export function generateMarkdownReport(data: {
   competitive: CompetitiveAnalysisResult;
   accessibility: AccessibilityAnalysisResult;
   riskAssessment: RiskAssessmentResult;
-  bpsIndicators: BpsIndicator[];
 }): string {
   const {
     locationName,
@@ -23,7 +21,6 @@ export function generateMarkdownReport(data: {
     competitive,
     accessibility,
     riskAssessment,
-    bpsIndicators,
   } = data;
 
   let markdown = `# Business Location Risk Report\n\n`;
@@ -50,18 +47,6 @@ export function generateMarkdownReport(data: {
   markdown += `- **Daya Beli:** ${demographic.purchasingPower}\n`;
   markdown += `- **UMK/UMR:** ${demographic.umkAmount}\n`;
   markdown += `- **Tren Ekonomi:** ${demographic.economicTrends}\n\n`;
-
-  if (bpsIndicators && bpsIndicators.length > 0) {
-    markdown += `### Statistik Resmi BPS\n\n`;
-    markdown += `| Indikator | Nilai | Satuan | Periode | Sumber |\n`;
-    markdown += `|-----------|------:|--------|---------|--------|\n`;
-    bpsIndicators.forEach((ind) => {
-      markdown += `| ${ind.title} | ${ind.value} | ${ind.unit} | ${ind.periode} | ${ind.data_source} |\n`;
-    });
-    markdown += `\n*Sumber: BPS Web API (webapi.bps.go.id)*\n\n`;
-  } else {
-    markdown += `*Catatan: Data Statistik BPS tidak tersedia untuk lokasi ini.*\n\n`;
-  }
 
   markdown += `## 3. Competitive Landscape\n\n`;
   markdown += `- **Tingkat Saturasi:** ${competitive.marketSaturation}\n`;
