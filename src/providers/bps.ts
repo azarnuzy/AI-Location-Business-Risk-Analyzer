@@ -59,7 +59,9 @@ const NATIONAL_DOMAIN_ID = "0000";
 // dari ini dianggap tidak tersedia dan akan dicoba dicarikan alternatif (domain nasional).
 const MAX_INDICATOR_AGE_YEARS = 2;
 
-const RELEVANT_INDICATOR_KEYWORDS = [
+// Indikator inti yang relevan untuk penilaian kelayakan bisnis apapun
+// (demografi, daya beli, kondisi ekonomi makro).
+const CORE_INDICATOR_KEYWORDS = [
   "jumlah penduduk provinsi",
   "kepadatan penduduk",
   "pengeluaran per kapita",
@@ -71,16 +73,49 @@ const RELEVANT_INDICATOR_KEYWORDS = [
   "tingkat partisipasi angkatan kerja",
 ];
 
-function matchedKeyword(title: string): string | null {
+// Indikator tambahan yang hanya relevan untuk sektor bisnis tertentu — dipakai
+// supaya bisnis di luar sektor ini tidak dibanjiri data yang tidak nyambung
+// (mis. statistik hotel untuk bisnis warung makan).
+const SECTOR_INDICATOR_KEYWORDS: { businessKeywords: string[]; indicatorKeywords: string[] }[] = [
+  {
+    businessKeywords: ["hotel", "penginapan", "villa", "resort", "guest house", "homestay", "wisata", "pariwisata"],
+    indicatorKeywords: ["tpk hotel", "rlmt hotel", "tingkat penghunian kamar"],
+  },
+  {
+    businessKeywords: ["tani", "pertanian", "agro", "perkebunan", "peternakan", "perikanan", "nelayan"],
+    indicatorKeywords: ["nilai tukar petani", "indeks harga yang dibayar petani", "indeks harga yang diterima petani"],
+  },
+  {
+    businessKeywords: ["ekspor", "impor", "trading", "perdagangan", "logistik", "distributor", "gudang"],
+    indicatorKeywords: ["nilai ekspor", "nilai impor"],
+  },
+  {
+    businessKeywords: ["pendidikan", "kursus", "bimbel", "les privat", "sekolah", "kampus", "training"],
+    indicatorKeywords: ["rata-rata lama sekolah", "harapan lama sekolah", "indeks pembangunan manusia"],
+  },
+];
+
+function getRelevantKeywords(businessType?: string): string[] {
+  if (!businessType) return CORE_INDICATOR_KEYWORDS;
+
+  const normalizedBusinessType = businessType.toLowerCase();
+  const sectorKeywords = SECTOR_INDICATOR_KEYWORDS.filter((entry) =>
+    entry.businessKeywords.some((keyword) => normalizedBusinessType.includes(keyword)),
+  ).flatMap((entry) => entry.indicatorKeywords);
+
+  return [...CORE_INDICATOR_KEYWORDS, ...sectorKeywords];
+}
+
+function matchedKeyword(title: string, businessType?: string): string | null {
   const normalized = title.toLowerCase();
   return (
-    RELEVANT_INDICATOR_KEYWORDS.find((keyword) => normalized.includes(keyword)) ??
+    getRelevantKeywords(businessType).find((keyword) => normalized.includes(keyword)) ??
     null
   );
 }
 
-function isBusinessRelevantIndicator(title: string): boolean {
-  return matchedKeyword(title) !== null;
+function isBusinessRelevantIndicator(title: string, businessType?: string): boolean {
+  return matchedKeyword(title, businessType) !== null;
 }
 
 function extractYear(periode: string): number | null {
@@ -188,16 +223,18 @@ export async function getProvinceDomainId(
   return match?.domain_id ?? null;
 }
 
-export async function getStrategicIndicators(
-  domainId: string,
-): Promise<BpsIndicator[]> {
-  const cacheKey = `bps:indicators:${domainId}`;
+// Mengambil SEMUA indikator strategis milik domain, tanpa filter relevansi.
+// Filter relevansi (yang bergantung pada businessType) diterapkan setelah cache
+// ini dibaca — bukan sebelum di-cache — supaya perubahan aturan relevansi
+// langsung berlaku tanpa perlu menunggu cache lama kedaluwarsa.
+async function getDomainIndicatorsRaw(domainId: string): Promise<BpsIndicator[]> {
+  const cacheKey = `bps:indicators:raw:${domainId}`;
 
   try {
     const cachedData = await redis.get(cacheKey);
     if (cachedData) {
       globalLogger.info(
-        `[BPS] Using cached indicators for domain: ${domainId}`,
+        `[BPS] Using cached raw indicators for domain: ${domainId}`,
       );
       return JSON.parse(cachedData);
     }
@@ -235,26 +272,34 @@ export async function getStrategicIndicators(
     }
   }
 
-  const indicators: BpsIndicator[] = rawItems
-    .map((item) => ({
-      title: item.title,
-      value: item.value,
-      unit: item.unit,
-      periode: item.periode,
-      data_source: item.data_source,
-    }))
-    .filter((indicator) => isBusinessRelevantIndicator(indicator.title));
+  const indicators: BpsIndicator[] = rawItems.map((item) => ({
+    title: item.title,
+    value: item.value,
+    unit: item.unit,
+    periode: item.periode,
+    data_source: item.data_source,
+  }));
 
   try {
     await redis.set(cacheKey, JSON.stringify(indicators), "EX", 43200);
     globalLogger.success(
-      `[BPS] Successfully fetched and cached ${indicators.length} relevant indicators for domain: ${domainId}`,
+      `[BPS] Successfully fetched and cached ${indicators.length} indicators for domain: ${domainId}`,
     );
   } catch (error) {
     globalLogger.error(`[BPS] Redis set error`, error);
   }
 
   return indicators;
+}
+
+async function getRelevantIndicators(
+  domainId: string,
+  businessType?: string,
+): Promise<BpsIndicator[]> {
+  const allIndicators = await getDomainIndicatorsRaw(domainId);
+  return allIndicators.filter((indicator) =>
+    isBusinessRelevantIndicator(indicator.title, businessType),
+  );
 }
 
 function formatBpsStatistics(
@@ -278,6 +323,7 @@ function formatBpsStatistics(
 
 export async function fetchBpsStatistics(
   provinceName: string | null,
+  businessType?: string,
 ): Promise<{ indicators: BpsIndicator[]; contextText: string }> {
   if (!provinceName) {
     return { indicators: [], contextText: FALLBACK_TEXT };
@@ -286,7 +332,7 @@ export async function fetchBpsStatistics(
   try {
     const domainId = await getProvinceDomainId(provinceName);
     const provinceIndicators = domainId
-      ? await getStrategicIndicators(domainId)
+      ? await getRelevantIndicators(domainId, businessType)
       : [];
 
     // Buang indikator provinsi yang sudah lebih usang dari toleransi (>2 tahun) —
@@ -295,12 +341,13 @@ export async function fetchBpsStatistics(
       .filter((indicator) => isWithinAcceptableAge(indicator.periode))
       .map((indicator) => ({ ...indicator, source: "provinsi" as const }));
 
+    const relevantKeywords = getRelevantKeywords(businessType);
     const foundKeywords = new Set(
       freshProvinceIndicators
-        .map((indicator) => matchedKeyword(indicator.title))
+        .map((indicator) => matchedKeyword(indicator.title, businessType))
         .filter((keyword): keyword is string => keyword !== null),
     );
-    const missingKeywords = RELEVANT_INDICATOR_KEYWORDS.filter(
+    const missingKeywords = relevantKeywords.filter(
       (keyword) => !foundKeywords.has(keyword),
     );
 
@@ -311,7 +358,10 @@ export async function fetchBpsStatistics(
         `[BPS] Indikator provinsi tidak lengkap (${missingKeywords.join(", ")}), mencoba data nasional sebagai alternatif`,
       );
 
-      const nationalIndicators = await getStrategicIndicators(NATIONAL_DOMAIN_ID);
+      const nationalIndicators = await getRelevantIndicators(
+        NATIONAL_DOMAIN_ID,
+        businessType,
+      );
       const nationalFallback: BpsIndicator[] = nationalIndicators
         .filter(
           (indicator) =>

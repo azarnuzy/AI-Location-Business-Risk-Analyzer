@@ -5,6 +5,7 @@ import { formatRadiusLabel } from "../utils/radius.js";
 const PLACES_API_BASE = "https://places.googleapis.com/v1/places";
 const CACHE_TTL_SECONDS = 21600;
 const MAX_RESULT_COUNT = 20;
+const MAX_EXAMPLE_NAMES = 5;
 
 const OFFICE_TYPES = ["corporate_office", "coworking_space", "business_center"];
 const EDUCATION_TYPES = [
@@ -25,11 +26,19 @@ const TRANSIT_TYPES = [
 
 interface PlacesApiPlace {
   id: string;
+  displayName?: { text: string; languageCode?: string };
   location?: { latitude: number; longitude: number };
 }
 
 interface PlacesApiResponse {
   places?: PlacesApiPlace[];
+}
+
+function extractNames(places: PlacesApiPlace[]): string[] {
+  return places
+    .slice(0, MAX_EXAMPLE_NAMES)
+    .map((place) => place.displayName?.text)
+    .filter((name): name is string => Boolean(name));
 }
 
 function haversineMeters(
@@ -54,18 +63,23 @@ function formatCount(count: number): string {
     : `${count}`;
 }
 
-async function nearbyTypeCount(
+interface PoiQueryResult {
+  count: number;
+  names: string[];
+}
+
+async function nearbyTypeQuery(
   lat: number,
   lng: number,
   radiusMeters: number,
   includedTypes: string[],
-): Promise<number> {
+): Promise<PoiQueryResult> {
   const response = await fetch(`${PLACES_API_BASE}:searchNearby`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-Goog-Api-Key": process.env.GOOGLE_MAPS_API_KEY!,
-      "X-Goog-FieldMask": "places.id",
+      "X-Goog-FieldMask": "places.id,places.displayName",
     },
     body: JSON.stringify({
       includedTypes,
@@ -88,21 +102,22 @@ async function nearbyTypeCount(
   }
 
   const data = (await response.json()) as PlacesApiResponse;
-  return data.places?.length ?? 0;
+  const places = data.places ?? [];
+  return { count: places.length, names: extractNames(places) };
 }
 
-async function textSearchCompetitorCount(
+async function textSearchCompetitorQuery(
   lat: number,
   lng: number,
   radiusMeters: number,
   businessType: string,
-): Promise<number> {
+): Promise<PoiQueryResult> {
   const response = await fetch(`${PLACES_API_BASE}:searchText`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-Goog-Api-Key": process.env.GOOGLE_MAPS_API_KEY!,
-      "X-Goog-FieldMask": "places.id,places.location",
+      "X-Goog-FieldMask": "places.id,places.location,places.displayName",
     },
     body: JSON.stringify({
       textQuery: businessType,
@@ -125,7 +140,7 @@ async function textSearchCompetitorCount(
   const data = (await response.json()) as PlacesApiResponse;
   const places = data.places ?? [];
 
-  return places.filter((place) => {
+  const withinRadius = places.filter((place) => {
     if (!place.location) return true;
     const distance = haversineMeters(
       lat,
@@ -134,7 +149,9 @@ async function textSearchCompetitorCount(
       place.location.longitude,
     );
     return distance <= radiusMeters;
-  }).length;
+  });
+
+  return { count: withinRadius.length, names: extractNames(withinRadius) };
 }
 
 export interface PoiCounts {
@@ -144,24 +161,37 @@ export interface PoiCounts {
   transitCount: number;
 }
 
+export interface PoiNames {
+  competitorNames: string[];
+  schoolNames: string[];
+  officeNames: string[];
+  transitNames: string[];
+}
+
 export interface PoiResult {
   contextText: string;
   counts: PoiCounts;
+  names: PoiNames;
+}
+
+function formatExamples(names: string[]): string {
+  return names.length > 0 ? ` (contoh: ${names.join(", ")})` : "";
 }
 
 function buildPoiResult(
   radiusMeters: number,
   businessType: string,
   counts: PoiCounts,
+  names: PoiNames,
 ): PoiResult {
   const { competitorCount, schoolCount, officeCount, transitCount } = counts;
   const contextText = `POI dalam radius ${formatRadiusLabel(radiusMeters)} (sumber: Google Places):
-- Kompetitor (${businessType}): ${formatCount(competitorCount)} tempat
-- Universitas/sekolah: ${formatCount(schoolCount)} tempat
-- Perkantoran: ${formatCount(officeCount)} tempat
-- Stasiun/halte transportasi: ${formatCount(transitCount)} tempat`;
+- Kompetitor (${businessType}): ${formatCount(competitorCount)} tempat${formatExamples(names.competitorNames)}
+- Universitas/sekolah: ${formatCount(schoolCount)} tempat${formatExamples(names.schoolNames)}
+- Perkantoran: ${formatCount(officeCount)} tempat${formatExamples(names.officeNames)}
+- Stasiun/halte transportasi: ${formatCount(transitCount)} tempat${formatExamples(names.transitNames)}`;
 
-  return { contextText, counts };
+  return { contextText, counts, names };
 }
 
 export async function queryPOIGoogle(
@@ -176,7 +206,9 @@ export async function queryPOIGoogle(
     );
   }
 
-  const cacheKey = `poi:google:${lat}:${lng}:${businessType}:${radiusMeters}`;
+  // v2: cache key diberi versi karena payload sekarang menyertakan `names`,
+  // agar data lama (tanpa field ini) tidak terbaca dari cache dengan shape usang.
+  const cacheKey = `poi:google:v2:${lat}:${lng}:${businessType}:${radiusMeters}`;
 
   try {
     const cachedData = await redis.get(cacheKey);
@@ -195,25 +227,34 @@ export async function queryPOIGoogle(
   );
 
   try {
-    const [competitorCount, schoolCount, officeCount, transitCount] =
-      await Promise.all([
-        textSearchCompetitorCount(lat, lng, radiusMeters, businessType),
-        nearbyTypeCount(lat, lng, radiusMeters, EDUCATION_TYPES),
-        nearbyTypeCount(lat, lng, radiusMeters, OFFICE_TYPES),
-        nearbyTypeCount(lat, lng, radiusMeters, TRANSIT_TYPES),
-      ]);
+    const [competitor, school, office, transit] = await Promise.all([
+      textSearchCompetitorQuery(lat, lng, radiusMeters, businessType),
+      nearbyTypeQuery(lat, lng, radiusMeters, EDUCATION_TYPES),
+      nearbyTypeQuery(lat, lng, radiusMeters, OFFICE_TYPES),
+      nearbyTypeQuery(lat, lng, radiusMeters, TRANSIT_TYPES),
+    ]);
 
-    const result = buildPoiResult(radiusMeters, businessType, {
-      competitorCount,
-      schoolCount,
-      officeCount,
-      transitCount,
-    });
+    const result = buildPoiResult(
+      radiusMeters,
+      businessType,
+      {
+        competitorCount: competitor.count,
+        schoolCount: school.count,
+        officeCount: office.count,
+        transitCount: transit.count,
+      },
+      {
+        competitorNames: competitor.names,
+        schoolNames: school.names,
+        officeNames: office.names,
+        transitNames: transit.names,
+      },
+    );
 
     try {
       await redis.set(cacheKey, JSON.stringify(result), "EX", CACHE_TTL_SECONDS);
       globalLogger.success(
-        `[GooglePlaces] Found POIs: ${competitorCount} competitors, ${schoolCount} schools, ${officeCount} offices, ${transitCount} stations`,
+        `[GooglePlaces] Found POIs: ${competitor.count} competitors, ${school.count} schools, ${office.count} offices, ${transit.count} stations`,
       );
     } catch (error) {
       globalLogger.error(`[GooglePlaces] Redis set error`, error);

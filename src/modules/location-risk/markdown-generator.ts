@@ -4,11 +4,15 @@ import type {
   AccessibilityAnalysisResult,
   RiskAssessmentResult,
 } from "./schema.js";
-import type { PoiCounts } from "../../providers/google-places.js";
+import type { PoiCounts, PoiNames } from "../../providers/google-places.js";
 import type { BpsIndicator } from "../../providers/bps.js";
 
 function formatPoiCount(count: number): string {
   return count >= 20 ? "20+ (batas maksimum pencarian)" : `${count}`;
+}
+
+function formatPoiExamples(names: string[]): string {
+  return names.length > 0 ? ` — contoh: ${names.join(", ")}` : "";
 }
 
 export function generateMarkdownReport(data: {
@@ -21,6 +25,7 @@ export function generateMarkdownReport(data: {
   accessibility: AccessibilityAnalysisResult;
   riskAssessment: RiskAssessmentResult;
   poiCounts: PoiCounts;
+  poiNames: PoiNames;
   bpsIndicators: BpsIndicator[];
 }): string {
   const {
@@ -32,6 +37,7 @@ export function generateMarkdownReport(data: {
     accessibility,
     riskAssessment,
     poiCounts,
+    poiNames,
     bpsIndicators,
   } = data;
 
@@ -56,10 +62,10 @@ export function generateMarkdownReport(data: {
   markdown += `## 2. Temuan Kunci (Data Lapangan)\n\n`;
   markdown += `*Data berikut diambil langsung dari sumber (Google Places, BPS) tanpa diparafrasekan AI, sebagai referensi angka pasti.*\n\n`;
   markdown += `**Point of Interest dalam radius ${radiusLabel}:**\n`;
-  markdown += `- Kompetitor (${businessType}): ${formatPoiCount(poiCounts.competitorCount)} tempat\n`;
-  markdown += `- Sekolah/Universitas: ${formatPoiCount(poiCounts.schoolCount)} tempat\n`;
-  markdown += `- Perkantoran: ${formatPoiCount(poiCounts.officeCount)} tempat\n`;
-  markdown += `- Stasiun/Halte Transportasi Umum: ${formatPoiCount(poiCounts.transitCount)} tempat\n\n`;
+  markdown += `- Kompetitor (${businessType}): ${formatPoiCount(poiCounts.competitorCount)} tempat${formatPoiExamples(poiNames.competitorNames)}\n`;
+  markdown += `- Sekolah/Universitas: ${formatPoiCount(poiCounts.schoolCount)} tempat${formatPoiExamples(poiNames.schoolNames)}\n`;
+  markdown += `- Perkantoran: ${formatPoiCount(poiCounts.officeCount)} tempat${formatPoiExamples(poiNames.officeNames)}\n`;
+  markdown += `- Stasiun/Halte Transportasi Umum: ${formatPoiCount(poiCounts.transitCount)} tempat${formatPoiExamples(poiNames.transitNames)}\n\n`;
 
   markdown += `**Statistik Resmi BPS:**\n`;
   if (bpsIndicators.length === 0) {

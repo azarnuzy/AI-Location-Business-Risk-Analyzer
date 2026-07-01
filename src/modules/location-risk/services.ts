@@ -1,10 +1,15 @@
-import { createParsedCompletion } from "@anvia/core";
+import {
+  createParsedCompletion,
+  type CompletionModel,
+  type CreateParsedCompletionOptions,
+  type CreateParsedCompletionResult,
+} from "@anvia/core";
 import { generateMarkdownReport } from "./markdown-generator.js";
 import { model } from "../../utils/openai-config.js";
 import { prisma } from "../../utils/prisma.js";
 import { formatRadiusLabel } from "../../utils/radius.js";
 import { globalLogger } from "../../utils/logger.js";
-import type { PoiCounts } from "../../providers/google-places.js";
+import type { PoiCounts, PoiNames } from "../../providers/google-places.js";
 import type { BpsIndicator } from "../../providers/bps.js";
 import {
   DemographicAnalysisSchema,
@@ -23,6 +28,37 @@ import {
   getRiskAssessorRevisionNote,
 } from "./prompts.js";
 
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function createParsedCompletionWithRetry<
+  T,
+  Model extends CompletionModel,
+>(
+  model: Model,
+  options: CreateParsedCompletionOptions<T>,
+  retries = 2,
+): Promise<CreateParsedCompletionResult<T>> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= retries + 1; attempt += 1) {
+    try {
+      return await createParsedCompletion(model, options);
+    } catch (error) {
+      lastError = error;
+      globalLogger.warn(
+        `[LLM] Percobaan ${attempt}/${retries + 1} gagal mem-parsing respons AI (${
+          (error as Error).message
+        }), mencoba ulang...`,
+      );
+      if (attempt <= retries) {
+        await sleep(500 * attempt);
+      }
+    }
+  }
+  throw lastError;
+}
+
 export async function generateReport(
   context: string,
   date: string,
@@ -31,6 +67,7 @@ export async function generateReport(
   radiusMeters: number,
   rawFindings: {
     poiCounts: PoiCounts;
+    poiNames: PoiNames;
     bpsIndicators: BpsIndicator[];
   },
 ) {
@@ -38,17 +75,17 @@ export async function generateReport(
 
   // Fan-out: Run the 3 domain specialists in parallel
   const [demographic, competitive, accessibility] = await Promise.all([
-    createParsedCompletion(model, {
+    createParsedCompletionWithRetry(model, {
       instructions: getDemographicAnalystPrompt(date),
       input: context,
       schema: DemographicAnalysisSchema,
     }),
-    createParsedCompletion(model, {
+    createParsedCompletionWithRetry(model, {
       instructions: getCompetitiveAnalystPrompt(date, radiusLabel),
       input: context,
       schema: CompetitiveAnalysisSchema,
     }),
-    createParsedCompletion(model, {
+    createParsedCompletionWithRetry(model, {
       instructions: getAccessibilityAnalystPrompt(date),
       input: context,
       schema: AccessibilityAnalysisSchema,
@@ -60,7 +97,7 @@ export async function generateReport(
   }
 
   // Fan-in: Risk Assessor synthesizes the results
-  const riskAssessment = await createParsedCompletion(model, {
+  const riskAssessment = await createParsedCompletionWithRetry(model, {
     instructions: getRiskAssessorPrompt(date),
     input:
       context +
@@ -96,6 +133,7 @@ export async function generateReport(
     accessibility: accessibility.data,
     riskAssessment: finalRiskAssessment,
     poiCounts: rawFindings.poiCounts,
+    poiNames: rawFindings.poiNames,
     bpsIndicators: rawFindings.bpsIndicators,
   });
 
@@ -105,9 +143,6 @@ export async function generateReport(
   };
 }
 
-// Evaluator-Optimizer pattern: evaluate hasil sintesis akhir, dan jika
-// dinilai kurang (data kurang/generik/tidak konsisten), revisi sekali
-// dengan feedback evaluator sebagai tambahan context.
 async function evaluateAndOptimize(
   context: string,
   date: string,
@@ -119,7 +154,7 @@ async function evaluateAndOptimize(
   const specialistData = { demographic, competitive, accessibility };
 
   try {
-    const evaluation = await createParsedCompletion(model, {
+    const evaluation = await createParsedCompletionWithRetry(model, {
       instructions: getReportEvaluatorPrompt(date),
       input:
         context +
@@ -142,7 +177,7 @@ async function evaluateAndOptimize(
       `[Evaluator] Laporan dinilai kurang (score: ${evaluation.data.score}/5), melakukan revisi. Issues: ${evaluation.data.issues.join(" | ")}`,
     );
 
-    const revised = await createParsedCompletion(model, {
+    const revised = await createParsedCompletionWithRetry(model, {
       instructions:
         getRiskAssessorPrompt(date) +
         getRiskAssessorRevisionNote(
@@ -164,8 +199,6 @@ async function evaluateAndOptimize(
     );
     return revised.data;
   } catch (error: any) {
-    // Jika evaluator/revisi gagal (mis. error API), tetap gunakan draft awal
-    // agar job tidak gagal total hanya karena QA step tambahan ini.
     globalLogger.error(
       `[Evaluator] Gagal menjalankan QA/revisi, memakai draft awal`,
       error,

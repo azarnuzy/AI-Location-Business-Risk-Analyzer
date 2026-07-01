@@ -12,6 +12,8 @@ import { queryPOIGoogle } from "../../providers/google-places.js";
 import { fetchBpsStatistics } from "../../providers/bps.js";
 import { buildContext } from "../../utils/context-builder.js";
 import { resolveRadiusMeters, formatRadiusLabel } from "../../utils/radius.js";
+import { slugify } from "../../utils/slug.js";
+import { formatIndonesianDate } from "../../utils/date.js";
 import { generateReport, updateRiskStatus } from "./services.js";
 import { mkdir } from "fs/promises";
 import { mdToPdf } from "md-to-pdf";
@@ -34,7 +36,7 @@ export const locationRiskWorker = new Worker(
 
     try {
       logger.info(`Memulai proses analisis risiko lokasi...`);
-      
+
       // 2. Update DB: status → "PROCESSING"
       await updateRiskStatus(locationRiskId, "PROCESSING");
 
@@ -52,7 +54,9 @@ export const locationRiskWorker = new Worker(
       if (!geocodeResult) {
         throw new Error("Gagal mendapatkan koordinat untuk lokasi tersebut.");
       }
-      logger.success(`Data geocoding berhasil didapat (${geocodeResult.lat}, ${geocodeResult.lng}).`);
+      logger.success(
+        `Data geocoding berhasil didapat (${geocodeResult.lat}, ${geocodeResult.lng}).`,
+      );
 
       const radiusMeters = resolveRadiusMeters(
         customRadiusMeters,
@@ -71,8 +75,13 @@ export const locationRiskWorker = new Worker(
       // 4. Setelah step 3 selesai [secara PARALLEL]
       logger.info(`Mengambil data POI (Google Places) dan demografi (BPS)...`);
       const [poiData, bpsData] = await Promise.all([
-        queryPOIGoogle(geocodeResult.lat, geocodeResult.lng, businessType, radiusMeters),
-        fetchBpsStatistics(geocodeResult.province),
+        queryPOIGoogle(
+          geocodeResult.lat,
+          geocodeResult.lng,
+          businessType,
+          radiusMeters,
+        ),
+        fetchBpsStatistics(geocodeResult.province, businessType),
       ]);
       logger.success(`Data POI dan BPS berhasil didapatkan.`);
 
@@ -92,10 +101,12 @@ export const locationRiskWorker = new Worker(
         bpsStatistics: bpsData.contextText,
       });
 
-      const currentDate = new Date().toISOString();
+      const currentDate = formatIndonesianDate(new Date());
 
       // 6 & 7. Run 4 SPECIALIST ANALYSTS via generateReport
-      logger.info(`Menjalankan AI Specialist Analysts (Proses AI bisa memakan waktu)...`);
+      logger.info(
+        `Menjalankan AI Specialist Analysts (Proses AI bisa memakan waktu)...`,
+      );
       const report = await generateReport(
         context,
         currentDate,
@@ -104,15 +115,21 @@ export const locationRiskWorker = new Worker(
         radiusMeters,
         {
           poiCounts: poiData.counts,
+          poiNames: poiData.names,
           bpsIndicators: bpsData.indicators,
         },
       );
-      logger.success(`Laporan AI berhasil dibuat dengan skor risiko: ${report.riskScore}`);
+      logger.success(
+        `Laporan AI berhasil dibuat dengan skor risiko: ${report.riskScore}`,
+      );
 
       // 9. Convert Markdown → PDF
       logger.info(`Mengkonversi laporan ke PDF...`);
       await mkdir("reports", { recursive: true });
-      const reportPath = `reports/${locationRiskId}.pdf`;
+      const reportSlug = [slugify(locationName), slugify(businessType)]
+        .filter(Boolean)
+        .join("-");
+      const reportPath = `reports/${locationRiskId}${reportSlug ? `-${reportSlug}` : ""}.pdf`;
 
       await mdToPdf({ content: report.markdown }, { dest: reportPath });
       logger.success(`File PDF berhasil disimpan: ${reportPath}`);
@@ -127,9 +144,18 @@ export const locationRiskWorker = new Worker(
     } catch (error: any) {
       // 12. Jika ada error di step manapun
       logger.error(`Terjadi kesalahan selama proses: ${error.message}`, error);
-      await updateRiskStatus(locationRiskId, "FAILED", {
-        errorMessage: error.message || "Unknown error occurred",
-      });
+
+      const maxAttempts = job.opts.attempts ?? 1;
+      const isLastAttempt = job.attemptsMade + 1 >= maxAttempts;
+      if (isLastAttempt) {
+        await updateRiskStatus(locationRiskId, "FAILED", {
+          errorMessage: error.message || "Unknown error occurred",
+        });
+      } else {
+        logger.warn(
+          `Percobaan ${job.attemptsMade + 1}/${maxAttempts} gagal, job akan di-retry oleh BullMQ...`,
+        );
+      }
       throw error;
     }
   },

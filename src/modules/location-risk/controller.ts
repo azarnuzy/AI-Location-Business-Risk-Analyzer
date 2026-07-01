@@ -75,15 +75,22 @@ export async function createLocationRiskHandler(c: Context) {
     additionalContext: body.additionalContext,
   });
 
-  await aiLocationRiskQueue.add("location-risk", {
-    locationRiskId: locationRisk.id,
-    locationName: body.locationName,
-    businessType: body.businessType,
-    targetSegment: body.targetSegment,
-    investmentScale: body.investmentScale,
-    additionalContext: body.additionalContext,
-    radiusMeters: body.radiusMeters,
-  });
+  await aiLocationRiskQueue.add(
+    "location-risk",
+    {
+      locationRiskId: locationRisk.id,
+      locationName: body.locationName,
+      businessType: body.businessType,
+      targetSegment: body.targetSegment,
+      investmentScale: body.investmentScale,
+      additionalContext: body.additionalContext,
+      radiusMeters: body.radiusMeters,
+    },
+    {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 5000 },
+    },
+  );
 
   return sendSuccess(
     c,
