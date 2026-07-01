@@ -1,5 +1,6 @@
 import { createParsedCompletion } from "@anvia/core";
 import { model } from "../../utils/openai-config.js";
+import { prisma } from "../../utils/prisma.js";
 import type { BpsIndicator } from "../../utils/bps.js";
 import {
   DemographicAnalysisSchema,
@@ -184,4 +185,15 @@ function generateMarkdownReport(data: {
   markdown += `| **Overall Risk Score** | **${riskAssessment.overallRiskScore}** |\n\n`;
 
   return markdown;
+}
+
+export async function updateRiskStatus(
+  id: number,
+  status: string,
+  additionalData: any = {}
+) {
+  return await prisma.locationRisk.update({
+    where: { id },
+    data: { status, ...additionalData },
+  });
 }

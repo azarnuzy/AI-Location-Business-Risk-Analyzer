@@ -1,5 +1,6 @@
 import { createParsedCompletion } from "@anvia/core";
 import { model } from "../../utils/openai-config.js";
+import { prisma } from "../../utils/prisma.js";
 import { DemographicAnalysisSchema, CompetitiveAnalysisSchema, AccessibilityAnalysisSchema, RiskAssessmentSchema, } from "./schema.js";
 import { getDemographicAnalystPrompt, getCompetitiveAnalystPrompt, getAccessibilityAnalystPrompt, getRiskAssessorPrompt, } from "./prompts.js";
 export async function generateReport(context, date, locationName, businessType, bpsIndicators) {
@@ -125,4 +126,10 @@ function generateMarkdownReport(data) {
     markdown += `| Potensi Pertumbuhan | ${riskAssessment.growthPotentialScore} |\n`;
     markdown += `| **Overall Risk Score** | **${riskAssessment.overallRiskScore}** |\n\n`;
     return markdown;
+}
+export async function updateRiskStatus(id, status, additionalData = {}) {
+    return await prisma.locationRisk.update({
+        where: { id },
+        data: { status, ...additionalData },
+    });
 }
