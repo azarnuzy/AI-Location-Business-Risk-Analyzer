@@ -3,11 +3,14 @@ import { redis } from "./redis.js";
 interface NominatimResponse {
   lat: string;
   lon: string;
+  address?: {
+    state?: string;
+  };
 }
 
 export async function geocode(
   locationName: string,
-): Promise<{ lat: number; lng: number } | null> {
+): Promise<{ lat: number; lng: number; province: string | null } | null> {
   const cacheKey = `geo:${locationName}`;
 
   try {
@@ -22,12 +25,13 @@ export async function geocode(
   try {
     const url = new URL("https://nominatim.openstreetmap.org/search");
     url.searchParams.append("q", locationName);
-    url.searchParams.append("format", "json");
+    url.searchParams.append("format", "jsonv2");
+    url.searchParams.append("addressdetails", "1");
     url.searchParams.append("limit", "1");
 
     const response = await fetch(url.toString(), {
       headers: {
-        "User-Agent": "location-risk/1.0",
+        "User-Agent": "location-risk-endpoint/1.0",
       },
     });
 
@@ -44,12 +48,13 @@ export async function geocode(
 
     const lat = parseFloat(data[0].lat);
     const lng = parseFloat(data[0].lon);
+    const province = data[0].address?.state || null;
 
     if (isNaN(lat) || isNaN(lng)) {
       return null;
     }
 
-    const result = { lat, lng };
+    const result = { lat, lng, province };
 
     try {
       await redis.set(cacheKey, JSON.stringify(result), "EX", 86400);
@@ -63,3 +68,4 @@ export async function geocode(
     return null;
   }
 }
+

@@ -19,7 +19,6 @@ export async function tavilySearch(query) {
         if (!data.results || data.results.length === 0) {
             return "Tidak ada hasil pencarian yang relevan.";
         }
-        // Mengambil konten dari setiap hasil dan menggabungkannya menjadi satu string
         const combinedContent = data.results
             .map((result) => result.content)
             .join("\n\n");
