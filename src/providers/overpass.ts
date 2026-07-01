@@ -1,5 +1,7 @@
 import { redis } from "../utils/redis.js";
 import { globalLogger } from "../utils/logger.js";
+import { resolveOsmTags } from "./osm-business-tags.js";
+import { formatRadiusLabel } from "../utils/radius.js";
 
 interface OverpassElement {
   type: string;
@@ -15,33 +17,47 @@ export async function queryPOI(
   lat: number,
   lng: number,
   businessType: string,
+  radiusMeters: number,
 ): Promise<string> {
-  const cacheKey = `poi:${lat}:${lng}:${businessType}`;
+  const cacheKey = `poi:${lat}:${lng}:${businessType}:${radiusMeters}`;
 
   // 1. Check Redis cache
   try {
     const cachedData = await redis.get(cacheKey);
     if (cachedData) {
-      globalLogger.info(`[Overpass] Using cached POI data for: ${lat}, ${lng}, ${businessType}`);
+      globalLogger.info(
+        `[Overpass] Using cached POI data for: ${lat}, ${lng}, ${businessType}`,
+      );
       return cachedData;
     }
   } catch (error) {
     globalLogger.error(`[Overpass] Redis get error`, error);
   }
 
-  globalLogger.info(`[Overpass] Fetching POI data for: ${lat}, ${lng}, ${businessType}`);
+  globalLogger.info(
+    `[Overpass] Fetching POI data for: ${lat}, ${lng}, ${businessType} (radius ${radiusMeters}m)`,
+  );
+
+  const competitorTags = await resolveOsmTags(businessType);
+  const competitorClauses = competitorTags
+    .flatMap(({ key, values }) =>
+      values.map(
+        (value) =>
+          `nwr["${key}"="${value}"](around:${radiusMeters},${lat},${lng});`,
+      ),
+    )
+    .join("\n      ");
 
   // 2. OverpassQL query
   const query = `
     [out:json][timeout:25];
     (
-      nwr["amenity"="${businessType}"](around:1000,${lat},${lng});
-      nwr["shop"="${businessType}"](around:1000,${lat},${lng});
-      nwr["amenity"="university"](around:1000,${lat},${lng});
-      nwr["amenity"="school"](around:1000,${lat},${lng});
-      nwr["office"](around:1000,${lat},${lng});
-      nwr["public_transport"="station"](around:1000,${lat},${lng});
-      nwr["amenity"="bus_station"](around:1000,${lat},${lng});
+      ${competitorClauses}
+      nwr["amenity"="university"](around:${radiusMeters},${lat},${lng});
+      nwr["amenity"="school"](around:${radiusMeters},${lat},${lng});
+      nwr["office"](around:${radiusMeters},${lat},${lng});
+      nwr["public_transport"="station"](around:${radiusMeters},${lat},${lng});
+      nwr["amenity"="bus_station"](around:${radiusMeters},${lat},${lng});
     );
     out tags;
   `;
@@ -71,11 +87,14 @@ export async function queryPOI(
     let officeCount = 0;
     let transportCount = 0;
 
+    const isCompetitor = (tags: Record<string, string>) =>
+      competitorTags.some(({ key, values }) => values.includes(tags[key]));
+
     // 4. Hitung jumlah tempat
     for (const el of data.elements) {
       const t = el.tags || {};
 
-      if (t.amenity === businessType || t.shop === businessType) {
+      if (isCompetitor(t)) {
         competitorCount++;
       }
       if (t.amenity === "university" || t.amenity === "school") {
@@ -90,7 +109,7 @@ export async function queryPOI(
     }
 
     // 5. Format hasil
-    const summary = `POI dalam radius 1km:
+    const summary = `POI dalam radius ${formatRadiusLabel(radiusMeters)}:
 - Kompetitor (${businessType}): ${competitorCount} tempat
 - Universitas/sekolah: ${schoolCount} tempat
 - Perkantoran: ${officeCount} tempat
@@ -99,7 +118,9 @@ export async function queryPOI(
     // 6. Simpan ke Redis dengan TTL 6 jam (21600 detik)
     try {
       await redis.set(cacheKey, summary, "EX", 21600);
-      globalLogger.success(`[Overpass] Found POIs: ${competitorCount} competitors, ${schoolCount} schools, ${officeCount} offices, ${transportCount} stations`);
+      globalLogger.success(
+        `[Overpass] Found POIs: ${competitorCount} competitors, ${schoolCount} schools, ${officeCount} offices, ${transportCount} stations`,
+      );
     } catch (error) {
       globalLogger.error(`[Overpass] Redis set error`, error);
     }

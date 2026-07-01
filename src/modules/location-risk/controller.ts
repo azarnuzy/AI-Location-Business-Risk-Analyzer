@@ -82,6 +82,7 @@ export async function createLocationRiskHandler(c: Context) {
     targetSegment: body.targetSegment,
     investmentScale: body.investmentScale,
     additionalContext: body.additionalContext,
+    radiusMeters: body.radiusMeters,
   });
 
   return sendSuccess(

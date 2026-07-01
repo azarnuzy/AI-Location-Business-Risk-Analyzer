@@ -8,6 +8,7 @@ import { tavilySearch } from "../../providers/tavily.js";
 import { queryPOI } from "../../providers/overpass.js";
 import { fetchBpsStatistics } from "../../providers/bps.js";
 import { buildContext } from "../../utils/context-builder.js";
+import { resolveRadiusMeters, formatRadiusLabel } from "../../utils/radius.js";
 import { generateReport, updateRiskStatus } from "./services.js";
 import { mkdir } from "fs/promises";
 import { mdToPdf } from "md-to-pdf";
@@ -23,6 +24,7 @@ export const locationRiskWorker = new Worker(
       targetSegment,
       investmentScale,
       additionalContext,
+      radiusMeters: customRadiusMeters,
     } = job.data;
 
     const logger = createLogger(`Job ${job.id} | ${locationName}`);
@@ -50,10 +52,24 @@ export const locationRiskWorker = new Worker(
       }
       logger.success(`Data geocoding berhasil didapat (${geocodeResult.lat}, ${geocodeResult.lng}).`);
 
+      const radiusMeters = resolveRadiusMeters(
+        customRadiusMeters,
+        geocodeResult.isGeneralArea,
+      );
+      logger.info(
+        `Radius pencarian POI: ${formatRadiusLabel(radiusMeters)} ${
+          customRadiusMeters
+            ? "(custom dari user)"
+            : geocodeResult.isGeneralArea
+              ? "(area umum, mis. kecamatan/kelurahan)"
+              : "(lokasi spesifik)"
+        }`,
+      );
+
       // 4. Setelah step 3 selesai [secara PARALLEL]
       logger.info(`Mengambil data POI (Overpass) dan demografi (BPS)...`);
       const [poiData, bpsData] = await Promise.all([
-        queryPOI(geocodeResult.lat, geocodeResult.lng, businessType),
+        queryPOI(geocodeResult.lat, geocodeResult.lng, businessType, radiusMeters),
         fetchBpsStatistics(geocodeResult.province),
       ]);
       logger.success(`Data POI dan BPS berhasil didapatkan.`);
@@ -67,6 +83,7 @@ export const locationRiskWorker = new Worker(
         investmentScale,
         additionalContext,
         coordinates: { lat: geocodeResult.lat, lng: geocodeResult.lng },
+        radiusMeters,
         umkData,
         areaNewsData,
         poiData,
@@ -82,6 +99,7 @@ export const locationRiskWorker = new Worker(
         currentDate,
         locationName,
         businessType,
+        radiusMeters,
       );
       logger.success(`Laporan AI berhasil dibuat dengan skor risiko: ${report.riskScore}`);
 

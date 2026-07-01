@@ -1,3 +1,5 @@
+import { formatRadiusLabel } from "./radius.js";
+
 export function buildContext(input: {
   locationName: string;
   businessType: string;
@@ -5,6 +7,7 @@ export function buildContext(input: {
   investmentScale?: string;
   additionalContext?: string;
   coordinates: { lat: number; lng: number } | null;
+  radiusMeters: number;
   umkData: string; // hasil Tavily search UMK
   areaNewsData: string; // hasil Tavily search berita kawasan
   poiData: string; // hasil Overpass
@@ -17,6 +20,7 @@ export function buildContext(input: {
     investmentScale,
     additionalContext,
     coordinates,
+    radiusMeters,
     umkData,
     areaNewsData,
     poiData,
@@ -43,7 +47,7 @@ export function buildContext(input: {
     context += `- **Konteks Tambahan**: ${additionalContext}\n`;
   }
 
-  context += `\n### 1. Data Point of Interest (POI) Sekitar (Radius 1km)\n`;
+  context += `\n### 1. Data Point of Interest (POI) Sekitar (Radius ${formatRadiusLabel(radiusMeters)})\n`;
   context += `${poiData}\n`;
 
   context += `\n### 2. Informasi Ekonomi & UMK\n`;

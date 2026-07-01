@@ -6,6 +6,15 @@ export const LocationRiskRequestSchema = z.object({
   targetSegment: z.string().optional(),
   investmentScale: z.string().optional(),
   additionalContext: z.string().optional(),
+  radiusMeters: z
+    .number()
+    .int()
+    .min(200)
+    .max(5000)
+    .optional()
+    .describe(
+      "Radius pencarian kompetitor/POI dalam meter (200-5000). Jika tidak diisi, radius ditentukan otomatis: 2000m untuk lokasi umum (mis. kecamatan/kelurahan) atau 1000m untuk lokasi spesifik (mis. alamat/jalan).",
+    ),
 });
 
 export const DemographicAnalysisSchema = z.object({
@@ -18,7 +27,7 @@ export const DemographicAnalysisSchema = z.object({
 export type DemographicAnalysisResult = z.infer<typeof DemographicAnalysisSchema>;
 
 export const CompetitiveAnalysisSchema = z.object({
-  competitorCount: z.number().describe("Jumlah kompetitor langsung dalam radius 1km"),
+  competitorCount: z.number().describe("Jumlah kompetitor langsung dalam radius pencarian yang tercantum di context (lihat bagian Data POI)"),
   marketSaturation: z.enum(["rendah", "sedang", "tinggi"]).describe("Level saturasi pasar"),
   differentiation: z.array(z.string()).describe("Daftar diferensiasi yang bisa diambil"),
   marketPlayers: z.string().describe("Pemain dominan di area jika ada"),

@@ -2,6 +2,7 @@ import { createParsedCompletion } from "@anvia/core";
 import { generateMarkdownReport } from "./markdown-generator.js";
 import { model } from "../../utils/openai-config.js";
 import { prisma } from "../../utils/prisma.js";
+import { formatRadiusLabel } from "../../utils/radius.js";
 import {
   DemographicAnalysisSchema,
   CompetitiveAnalysisSchema,
@@ -20,7 +21,10 @@ export async function generateReport(
   date: string,
   locationName: string,
   businessType: string,
+  radiusMeters: number,
 ) {
+  const radiusLabel = formatRadiusLabel(radiusMeters);
+
   // Fan-out: Run the 3 domain specialists in parallel
   const [demographic, competitive, accessibility] = await Promise.all([
     createParsedCompletion(model, {
@@ -29,7 +33,7 @@ export async function generateReport(
       schema: DemographicAnalysisSchema,
     }),
     createParsedCompletion(model, {
-      instructions: getCompetitiveAnalystPrompt(date),
+      instructions: getCompetitiveAnalystPrompt(date, radiusLabel),
       input: context,
       schema: CompetitiveAnalysisSchema,
     }),
@@ -67,6 +71,7 @@ export async function generateReport(
     date,
     locationName,
     businessType,
+    radiusLabel,
     demographic: demographic.data,
     competitive: competitive.data,
     accessibility: accessibility.data,

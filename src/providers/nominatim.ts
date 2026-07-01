@@ -4,20 +4,29 @@ import { globalLogger } from "../utils/logger.js";
 export interface NominatimResponse {
   lat: string;
   lon: string;
+  category?: string;
+  type?: string;
   address?: {
     state?: string;
   };
 }
 
-export async function geocode(
-  locationName: string,
-): Promise<{ lat: number; lng: number; province: string | null } | null> {
+const GENERAL_AREA_CATEGORIES = new Set(["place", "boundary"]);
+
+export async function geocode(locationName: string): Promise<{
+  lat: number;
+  lng: number;
+  province: string | null;
+  isGeneralArea: boolean;
+} | null> {
   const cacheKey = `geo:${locationName}`;
 
   try {
     const cachedData = await redis.get(cacheKey);
     if (cachedData) {
-      globalLogger.info(`[Nominatim] Using cached geocoding data for: ${locationName}`);
+      globalLogger.info(
+        `[Nominatim] Using cached geocoding data for: ${locationName}`,
+      );
       return JSON.parse(cachedData);
     }
   } catch (error) {
@@ -53,16 +62,19 @@ export async function geocode(
     const lat = parseFloat(data[0].lat);
     const lng = parseFloat(data[0].lon);
     const province = data[0].address?.state || null;
+    const isGeneralArea = GENERAL_AREA_CATEGORIES.has(data[0].category || "");
 
     if (isNaN(lat) || isNaN(lng)) {
       return null;
     }
 
-    const result = { lat, lng, province };
+    const result = { lat, lng, province, isGeneralArea };
 
     try {
       await redis.set(cacheKey, JSON.stringify(result), "EX", 86400);
-      globalLogger.success(`[Nominatim] Geocoding successful for: ${locationName}`);
+      globalLogger.success(
+        `[Nominatim] Geocoding successful for: ${locationName}`,
+      );
     } catch (error) {
       globalLogger.error(`[Nominatim] Redis set error`, error);
     }
@@ -73,4 +85,3 @@ export async function geocode(
     return null;
   }
 }
-

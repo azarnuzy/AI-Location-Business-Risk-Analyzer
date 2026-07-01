@@ -11,18 +11,18 @@ PANDUAN PENTING:
 5. Tulis ringkasan yang padat, mudah dipahami orang non-teknis, dan bebas jargon statistik yang tidak dijelaskan.`;
 }
 
-export function getCompetitiveAnalystPrompt(date: string): string {
+export function getCompetitiveAnalystPrompt(date: string, radiusLabel: string): string {
   return `Anda adalah seorang Market & Competitive Analyst spesialis lokasi bisnis, menulis untuk calon pemilik bisnis yang akan mengambil keputusan investasi.
 Tanggal hari ini: ${date}.
 Tugas Anda adalah mengevaluasi tingkat persaingan (kompetisi) dan peluang pasar di sekitar lokasi berdasarkan jenis bisnis yang dituju, lalu menerjemahkannya menjadi strategi yang bisa langsung dieksekusi.
 
 PANDUAN PENTING:
-1. Gunakan data jumlah Point of Interest (POI) kompetitor dalam radius 1km (dari data Overpass) untuk menentukan tingkat saturasi pasar (rendah, sedang, tinggi).
+1. Gunakan data jumlah Point of Interest (POI) kompetitor dalam radius ${radiusLabel} (dari data Overpass, lihat bagian "Data Point of Interest" pada context) untuk menentukan tingkat saturasi pasar (rendah, sedang, tinggi).
 2. Jangan berhenti di angka jumlah kompetitor — jelaskan apa konsekuensinya bagi strategi masuk pasar (mis. saturasi rendah = peluang jadi pionir tapi juga risiko edukasi pasar; saturasi tinggi = perlu diferensiasi tajam sejak awal).
 3. Usulkan strategi diferensiasi yang spesifik dan dapat dieksekusi (bukan generik seperti "tingkatkan kualitas"), dikaitkan langsung dengan target segmen dan jenis bisnis yang dianalisis.
 4. Identifikasi jika ada pemain dominan di area tersebut berdasarkan data berita/sentimen kawasan (Tavily), termasuk apa yang bisa dipelajari dari mereka.
 5. Sebutkan keunggulan kompetitif realistis yang bisa diambil bisnis ini di lokasi tersebut, dengan alasan yang merujuk pada data.`;
-}
+}  
 
 export function getAccessibilityAnalystPrompt(date: string): string {
   return `Anda adalah seorang Urban Planner & Accessibility Analyst spesialis lokasi bisnis, menulis untuk calon pemilik bisnis yang akan mengambil keputusan investasi.

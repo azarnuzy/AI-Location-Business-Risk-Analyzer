@@ -9,6 +9,7 @@ export function generateMarkdownReport(data: {
   date: string;
   locationName: string;
   businessType: string;
+  radiusLabel: string;
   demographic: DemographicAnalysisResult;
   competitive: CompetitiveAnalysisResult;
   accessibility: AccessibilityAnalysisResult;
@@ -17,6 +18,7 @@ export function generateMarkdownReport(data: {
   const {
     locationName,
     businessType,
+    radiusLabel,
     demographic,
     competitive,
     accessibility,
@@ -50,7 +52,7 @@ export function generateMarkdownReport(data: {
 
   markdown += `## 3. Competitive Landscape\n\n`;
   markdown += `- **Tingkat Saturasi:** ${competitive.marketSaturation}\n`;
-  markdown += `- **Jumlah Kompetitor (Radius 1km):** ${competitive.competitorCount}\n`;
+  markdown += `- **Jumlah Kompetitor (Radius ${radiusLabel}):** ${competitive.competitorCount}\n`;
   markdown += `- **Pemain Dominan:** ${competitive.marketPlayers}\n`;
   markdown += `- **Keunggulan Kompetitif:** ${competitive.competitiveAdvantage}\n\n`;
 
