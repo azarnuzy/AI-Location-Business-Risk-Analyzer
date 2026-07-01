@@ -42,8 +42,8 @@ export function generateMarkdownReport(data: {
   markdown += `*Disclaimer: Laporan ini dihasilkan secara otomatis oleh AI berdasarkan data eksternal dari Google Maps Platform, Tavily, dan BPS.*\n\n`;
 
   markdown += `## 1. Executive Risk Summary\n\n`;
-  markdown += `- **Risk Level:** ${riskAssessment.riskLevel}\n`;
-  markdown += `- **Verdict:** **${riskAssessment.verdict}**\n`;
+  markdown += `- **Tingkat Risiko:** ${riskAssessment.riskLevel}\n`;
+  markdown += `- **Rekomendasi Akhir:** **${riskAssessment.verdict}**\n`;
   markdown += `- **Peluang Terbesar:** ${riskAssessment.mainOpportunity}\n`;
   markdown += `- **Risiko Terbesar:** ${riskAssessment.mainThreat}\n\n`;
 
@@ -66,7 +66,9 @@ export function generateMarkdownReport(data: {
     markdown += `- Data statistik BPS tidak tersedia untuk lokasi ini.\n`;
   } else {
     bpsIndicators.forEach((indicator) => {
-      markdown += `- ${indicator.title}: ${indicator.value} ${indicator.unit} (${indicator.periode})\n`;
+      const sourceNote =
+        indicator.source === "nasional" ? " *(data nasional)*" : "";
+      markdown += `- ${indicator.title}: ${indicator.value} ${indicator.unit} (${indicator.periode})${sourceNote}\n`;
     });
   }
   markdown += `\n`;

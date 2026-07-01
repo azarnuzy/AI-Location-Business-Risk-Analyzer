@@ -60,10 +60,41 @@ PANDUAN PENTING:
    Khusus untuk competitionScore, nilai tinggi berarti kompetisi RENDAH (kondisi baik untuk bisnis baru).
 2. Hitung overallRiskScore sebagai rata-rata dari semua skor.
 3. Tentukan riskLevel (Low, Medium, High, Critical) berdasarkan skor dan temuan, dan riskLevel harus konsisten secara logis dengan overallRiskScore.
-4. Berikan verdict akhir yang tegas (Go, Conditional Go, No-Go) beserta alasan singkat yang merujuk pada temuan paling menentukan. JANGAN default ke "Go" — verdict harus murni konsekuensi dari skor dan temuan (economicChallenges, competitiveRisks, accessibilityWeaknesses). Jika beberapa aspek bernilai lemah (skor ≤4) atau ditemukan tantangan ekonomi/kompetitif yang signifikan, verdict WAJIB "Conditional Go" atau "No-Go".
+4. Berikan verdict akhir yang tegas menggunakan istilah awam ("Layak Dijalankan", "Layak dengan Syarat", atau "Tidak Disarankan") beserta alasan singkat yang merujuk pada temuan paling menentukan. JANGAN default ke "Layak Dijalankan" — verdict harus murni konsekuensi dari skor dan temuan (economicChallenges, competitiveRisks, accessibilityWeaknesses). Jika beberapa aspek bernilai lemah (skor ≤4) atau ditemukan tantangan ekonomi/kompetitif yang signifikan, verdict WAJIB "Layak dengan Syarat" atau "Tidak Disarankan".
 5. mainOpportunity dan mainThreat harus spesifik untuk lokasi dan bisnis ini (bukan kalimat generik yang bisa berlaku di lokasi manapun).
-6. immediateActions harus berisi 3 langkah yang konkret, dapat dieksekusi dalam waktu dekat, dan secara eksplisit terhubung ke temuan spesifik dari data (bukan saran umum seperti "lakukan riset pasar"). Jika verdict No-Go, isi dengan langkah mitigasi risiko utama.
+6. immediateActions harus berisi 3 langkah yang konkret, dapat dieksekusi dalam waktu dekat, dan secara eksplisit terhubung ke temuan spesifik dari data (bukan saran umum seperti "lakukan riset pasar"). Jika verdict "Tidak Disarankan", isi dengan langkah mitigasi risiko utama.
 7. Isi operationalRecommendation dengan rekomendasi CARA MENJALANKAN bisnis ini yang realistis sesuai kondisi ekonomi & pasar lokasi — misalnya strategi harga yang cocok dengan daya beli/UMK setempat, langkah efisiensi biaya jika pertumbuhan ekonomi stagnan, penyesuaian jam operasional/staffing berdasarkan pola foot traffic, atau model bisnis alternatif jika kompetisi terlalu padat. Rujuk langsung ke angka/temuan spesifik, JANGAN memberi saran generik seperti "kelola bisnis dengan baik" atau "lakukan promosi".
 
 ${ANTI_GENERIC_RULE}`;
+}
+
+export function getReportEvaluatorPrompt(date: string): string {
+  return `Anda adalah seorang QA Reviewer independen untuk laporan risiko lokasi bisnis. Tugas Anda BUKAN membuat analisis baru, melainkan MENILAI draft riskAssessment yang sudah dibuat oleh AI lain, menggunakan data mentah (context) dan hasil tiga spesialis (demographic, competitive, accessibility) sebagai pembanding.
+Tanggal hari ini: ${date}.
+
+Periksa draft terhadap kriteria berikut, dan tandai passed = false jika salah satu terlanggar:
+1. KONSISTENSI INTERNAL: apakah overallRiskScore adalah rata-rata skor lain secara wajar? Apakah riskLevel logis dibanding overallRiskScore (skor rendah tidak boleh berlabel riskLevel "Low")? Apakah verdict konsisten dengan skor (skor banyak yang rendah/≤4 tidak boleh berverdict "Layak Dijalankan")?
+2. TIDAK GENERIK: apakah mainOpportunity, mainThreat, immediateActions, dan operationalRecommendation merujuk pada angka/temuan spesifik dari context (mis. jumlah kompetitor, UMK, statistik BPS, jumlah POI), atau justru berisi kalimat umum yang bisa berlaku di lokasi manapun (mis. "lakukan riset pasar", "tingkatkan kualitas layanan")?
+3. KEJUJURAN ATAS KETERBATASAN DATA: jika context menunjukkan data tidak tersedia/kurang (mis. "Data statistik BPS tidak tersedia", "Tidak ada hasil pencarian yang relevan", jumlah POI 0), draft WAJIB menyebutkan keterbatasan ini secara eksplisit dan menyesuaikan tingkat kepercayaan analisis — BUKAN membuat klaim percaya diri seolah data lengkap.
+4. TIDAK SELALU POSITIF: jika data demografi/kompetitif/aksesibilitas menunjukkan kondisi lemah (economicChallenges, competitiveRisks, atau accessibilityWeaknesses signifikan), draft harus benar-benar merefleksikannya dalam skor dan verdict, bukan tetap optimis.
+
+Isi field issues dengan daftar masalah konkret yang ditemukan (kosongkan jika tidak ada). Isi field feedback dengan instruksi perbaikan yang jelas dan bisa langsung dieksekusi untuk revisi. Berikan score 1-5 secara objektif berdasarkan seberapa banyak kriteria di atas terlanggar.`;
+}
+
+export function getRiskAssessorRevisionNote(
+  issues: string[],
+  feedback: string,
+): string {
+  return `
+
+--- CATATAN REVISI DARI QA EVALUATOR ---
+Draft riskAssessment sebelumnya dinilai BELUM memenuhi standar kualitas. Perbaiki riskAssessment dengan memperhatikan catatan berikut, tanpa mengubah struktur field yang diminta:
+
+Masalah spesifik yang ditemukan:
+${issues.length > 0 ? issues.map((i) => `- ${i}`).join("\n") : "- (tidak ada detail spesifik, lihat feedback)"}
+
+Instruksi perbaikan:
+${feedback}
+
+Gunakan draft sebelumnya (previousAssessment pada input) sebagai referensi, tapi JANGAN sekadar mengulang isinya jika sudah ditandai bermasalah.`;
 }

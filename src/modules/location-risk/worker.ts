@@ -4,7 +4,10 @@ import {
   connection,
 } from "../../utils/queue-config.js";
 import { geocode } from "../../providers/google-geocoding.js";
-import { tavilySearch } from "../../providers/tavily.js";
+import {
+  searchUmkWithYearFallback,
+  searchAreaNewsWithFallback,
+} from "../../providers/tavily.js";
 import { queryPOIGoogle } from "../../providers/google-places.js";
 import { fetchBpsStatistics } from "../../providers/bps.js";
 import { buildContext } from "../../utils/context-builder.js";
@@ -38,13 +41,12 @@ export const locationRiskWorker = new Worker(
       // 3. Fetch data eksternal [secara PARALLEL dengan Promise.all]
       logger.info(`Mengambil data eksternal (Geocoding & Berita)...`);
       const currentYear = new Date().getFullYear();
-      const umkQuery = `UMK UMR ${locationName} ${currentYear}`;
       const newsQuery = `perkembangan kawasan ${locationName} bisnis properti`;
 
       const [geocodeResult, umkData, areaNewsData] = await Promise.all([
         geocode(locationName),
-        tavilySearch(umkQuery),
-        tavilySearch(newsQuery),
+        searchUmkWithYearFallback(locationName, currentYear),
+        searchAreaNewsWithFallback(locationName, newsQuery),
       ]);
 
       if (!geocodeResult) {

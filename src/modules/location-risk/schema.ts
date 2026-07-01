@@ -55,10 +55,34 @@ export const RiskAssessmentSchema = z.object({
   growthPotentialScore: z.number().min(1).max(10).describe("Skor 1-10"),
   overallRiskScore: z.number().min(1).max(10).describe("Rata-rata semua skor, nilai final"),
   riskLevel: z.enum(["Low", "Medium", "High", "Critical"]).describe("Overall risk level"),
-  verdict: z.enum(["Go", "Conditional Go", "No-Go"]).describe("Rekomendasi final"),
+  verdict: z
+    .enum(["Layak Dijalankan", "Layak dengan Syarat", "Tidak Disarankan"])
+    .describe(
+      "Rekomendasi final dalam istilah awam: 'Layak Dijalankan' (setara Go), 'Layak dengan Syarat' (setara Conditional Go, artinya bisa jalan asal syarat/mitigasi di immediateActions dipenuhi), 'Tidak Disarankan' (setara No-Go)",
+    ),
   mainOpportunity: z.string().describe("Peluang terbesar"),
   mainThreat: z.string().describe("Risiko terbesar"),
   immediateActions: z.array(z.string()).describe("3 action items jika go"),
   operationalRecommendation: z.string().describe("Rekomendasi konkret cara menjalankan bisnis ini sesuai kondisi ekonomi & pasar riil di lokasi (mis. strategi harga, efisiensi biaya operasional, jam operasional/staffing, model penjualan) — harus spesifik dan merujuk pada temuan/angka dari data, bukan saran generik seperti 'kelola bisnis dengan baik'")
 });
 export type RiskAssessmentResult = z.infer<typeof RiskAssessmentSchema>;
+
+export const ReportEvaluationSchema = z.object({
+  passed: z
+    .boolean()
+    .describe(
+      "True HANYA jika laporan sudah spesifik (merujuk angka konkret), konsisten secara internal (riskLevel/verdict cocok dengan skor), dan sudah jujur soal keterbatasan data (tidak menutupi data yang kurang dengan klaim generik). False jika salah satu kriteria tidak terpenuhi.",
+    ),
+  score: z.number().min(1).max(5).describe("Skor kualitas laporan 1-5 (5 = sangat baik)"),
+  issues: z
+    .array(z.string())
+    .describe(
+      "Daftar masalah konkret yang ditemukan pada draft, mis. 'accessibilityScore 8 tapi accessibilityWeaknesses menyebut minim transportasi', 'purchasingPower masih generik tidak merujuk angka BPS', 'verdict Layak Dijalankan padahal 3 aspek bernilai rendah'. Kosongkan array jika tidak ada masalah.",
+    ),
+  feedback: z
+    .string()
+    .describe(
+      "Instruksi perbaikan yang jelas dan actionable untuk merevisi riskAssessment, ditulis seolah memberi arahan langsung ke penulis laporan",
+    ),
+});
+export type ReportEvaluationResult = z.infer<typeof ReportEvaluationSchema>;

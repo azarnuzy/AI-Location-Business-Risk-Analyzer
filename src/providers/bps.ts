@@ -7,6 +7,7 @@ export interface BpsIndicator {
   unit: string;
   periode: string;
   data_source: string;
+  source?: "provinsi" | "nasional";
 }
 
 interface BpsDomain {
@@ -48,6 +49,16 @@ const BPS_API_BASE = "https://webapi.bps.go.id/v1/api";
 const BPS_USER_AGENT = "location-risk-endpoint/1.0";
 const FALLBACK_TEXT = "Data statistik BPS tidak tersedia untuk lokasi ini.";
 
+// Domain nasional BPS ("Indonesia"), dipakai sebagai fallback saat indikator
+// tingkat provinsi tidak ditemukan atau sudah terlalu usang.
+const NATIONAL_DOMAIN_ID = "0000";
+
+// BPS API tidak menyediakan parameter tahun untuk endpoint indikator strategis
+// ini (selalu mengembalikan data terbaru yang tersedia). Jadi "maksimal 2 tahun
+// ke belakang" diterapkan sebagai jendela toleransi: data yang sudah lebih usang
+// dari ini dianggap tidak tersedia dan akan dicoba dicarikan alternatif (domain nasional).
+const MAX_INDICATOR_AGE_YEARS = 2;
+
 const RELEVANT_INDICATOR_KEYWORDS = [
   "jumlah penduduk provinsi",
   "kepadatan penduduk",
@@ -60,11 +71,28 @@ const RELEVANT_INDICATOR_KEYWORDS = [
   "tingkat partisipasi angkatan kerja",
 ];
 
-function isBusinessRelevantIndicator(title: string): boolean {
+function matchedKeyword(title: string): string | null {
   const normalized = title.toLowerCase();
-  return RELEVANT_INDICATOR_KEYWORDS.some((keyword) =>
-    normalized.includes(keyword),
+  return (
+    RELEVANT_INDICATOR_KEYWORDS.find((keyword) => normalized.includes(keyword)) ??
+    null
   );
+}
+
+function isBusinessRelevantIndicator(title: string): boolean {
+  return matchedKeyword(title) !== null;
+}
+
+function extractYear(periode: string): number | null {
+  const match = periode.match(/(\d{4})/);
+  return match ? parseInt(match[1], 10) : null;
+}
+
+function isWithinAcceptableAge(periode: string): boolean {
+  const year = extractYear(periode);
+  if (year === null) return true; // format periode tidak dikenali, jangan buang datanya
+  const currentYear = new Date().getFullYear();
+  return year >= currentYear - MAX_INDICATOR_AGE_YEARS;
 }
 
 const PROVINCE_ALIASES: Record<string, string> = {
@@ -237,10 +265,13 @@ function formatBpsStatistics(
     return FALLBACK_TEXT;
   }
 
-  const lines = indicators.map(
-    (indicator) =>
-      `- ${indicator.title}: ${indicator.value} ${indicator.unit} (${indicator.periode})`,
-  );
+  const lines = indicators.map((indicator) => {
+    const sourceNote =
+      indicator.source === "nasional"
+        ? " — *data nasional, indikator provinsi tidak tersedia/sudah usang*"
+        : "";
+    return `- ${indicator.title}: ${indicator.value} ${indicator.unit} (${indicator.periode})${sourceNote}`;
+  });
 
   return `Statistik Resmi BPS - Provinsi ${provinceName}:\n${lines.join("\n")}`;
 }
@@ -254,15 +285,53 @@ export async function fetchBpsStatistics(
 
   try {
     const domainId = await getProvinceDomainId(provinceName);
-    if (!domainId) {
+    const provinceIndicators = domainId
+      ? await getStrategicIndicators(domainId)
+      : [];
+
+    // Buang indikator provinsi yang sudah lebih usang dari toleransi (>2 tahun) —
+    // dianggap "tidak ditemukan" dan akan dicarikan alternatif dari domain nasional.
+    const freshProvinceIndicators: BpsIndicator[] = provinceIndicators
+      .filter((indicator) => isWithinAcceptableAge(indicator.periode))
+      .map((indicator) => ({ ...indicator, source: "provinsi" as const }));
+
+    const foundKeywords = new Set(
+      freshProvinceIndicators
+        .map((indicator) => matchedKeyword(indicator.title))
+        .filter((keyword): keyword is string => keyword !== null),
+    );
+    const missingKeywords = RELEVANT_INDICATOR_KEYWORDS.filter(
+      (keyword) => !foundKeywords.has(keyword),
+    );
+
+    let combined = freshProvinceIndicators;
+
+    if (missingKeywords.length > 0) {
+      globalLogger.info(
+        `[BPS] Indikator provinsi tidak lengkap (${missingKeywords.join(", ")}), mencoba data nasional sebagai alternatif`,
+      );
+
+      const nationalIndicators = await getStrategicIndicators(NATIONAL_DOMAIN_ID);
+      const nationalFallback: BpsIndicator[] = nationalIndicators
+        .filter(
+          (indicator) =>
+            isWithinAcceptableAge(indicator.periode) &&
+            missingKeywords.some((keyword) =>
+              indicator.title.toLowerCase().includes(keyword),
+            ),
+        )
+        .map((indicator) => ({ ...indicator, source: "nasional" as const }));
+
+      combined = combined.concat(nationalFallback);
+    }
+
+    if (combined.length === 0) {
       return { indicators: [], contextText: FALLBACK_TEXT };
     }
 
-    const indicators = await getStrategicIndicators(domainId);
-
     return {
-      indicators,
-      contextText: formatBpsStatistics(indicators, provinceName),
+      indicators: combined,
+      contextText: formatBpsStatistics(combined, provinceName),
     };
   } catch (error) {
     globalLogger.error(`[BPS] Statistics fetch error`, error);

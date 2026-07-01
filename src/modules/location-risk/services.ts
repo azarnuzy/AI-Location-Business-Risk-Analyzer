@@ -3,6 +3,7 @@ import { generateMarkdownReport } from "./markdown-generator.js";
 import { model } from "../../utils/openai-config.js";
 import { prisma } from "../../utils/prisma.js";
 import { formatRadiusLabel } from "../../utils/radius.js";
+import { globalLogger } from "../../utils/logger.js";
 import type { PoiCounts } from "../../providers/google-places.js";
 import type { BpsIndicator } from "../../providers/bps.js";
 import {
@@ -10,12 +11,16 @@ import {
   CompetitiveAnalysisSchema,
   AccessibilityAnalysisSchema,
   RiskAssessmentSchema,
+  ReportEvaluationSchema,
+  type RiskAssessmentResult,
 } from "./schema.js";
 import {
   getDemographicAnalystPrompt,
   getCompetitiveAnalystPrompt,
   getAccessibilityAnalystPrompt,
   getRiskAssessorPrompt,
+  getReportEvaluatorPrompt,
+  getRiskAssessorRevisionNote,
 } from "./prompts.js";
 
 export async function generateReport(
@@ -71,6 +76,14 @@ export async function generateReport(
   if (!riskAssessment) {
     throw new Error("Gagal mendapatkan respons dari Risk Assessor");
   }
+  const finalRiskAssessment = await evaluateAndOptimize(
+    context,
+    date,
+    demographic.data,
+    competitive.data,
+    accessibility.data,
+    riskAssessment.data,
+  );
 
   // Generate markdown sections
   const markdown = generateMarkdownReport({
@@ -81,15 +94,84 @@ export async function generateReport(
     demographic: demographic.data,
     competitive: competitive.data,
     accessibility: accessibility.data,
-    riskAssessment: riskAssessment.data,
+    riskAssessment: finalRiskAssessment,
     poiCounts: rawFindings.poiCounts,
     bpsIndicators: rawFindings.bpsIndicators,
   });
 
   return {
     markdown,
-    riskScore: riskAssessment.data.overallRiskScore,
+    riskScore: finalRiskAssessment.overallRiskScore,
   };
+}
+
+// Evaluator-Optimizer pattern: evaluate hasil sintesis akhir, dan jika
+// dinilai kurang (data kurang/generik/tidak konsisten), revisi sekali
+// dengan feedback evaluator sebagai tambahan context.
+async function evaluateAndOptimize(
+  context: string,
+  date: string,
+  demographic: unknown,
+  competitive: unknown,
+  accessibility: unknown,
+  draftRiskAssessment: RiskAssessmentResult,
+): Promise<RiskAssessmentResult> {
+  const specialistData = { demographic, competitive, accessibility };
+
+  try {
+    const evaluation = await createParsedCompletion(model, {
+      instructions: getReportEvaluatorPrompt(date),
+      input:
+        context +
+        "\n\n" +
+        JSON.stringify({
+          ...specialistData,
+          riskAssessment: draftRiskAssessment,
+        }),
+      schema: ReportEvaluationSchema,
+    });
+
+    if (evaluation.data.passed) {
+      globalLogger.success(
+        `[Evaluator] Laporan lolos QA (score: ${evaluation.data.score}/5)`,
+      );
+      return draftRiskAssessment;
+    }
+
+    globalLogger.warn(
+      `[Evaluator] Laporan dinilai kurang (score: ${evaluation.data.score}/5), melakukan revisi. Issues: ${evaluation.data.issues.join(" | ")}`,
+    );
+
+    const revised = await createParsedCompletion(model, {
+      instructions:
+        getRiskAssessorPrompt(date) +
+        getRiskAssessorRevisionNote(
+          evaluation.data.issues,
+          evaluation.data.feedback,
+        ),
+      input:
+        context +
+        "\n\n" +
+        JSON.stringify({
+          ...specialistData,
+          previousAssessment: draftRiskAssessment,
+        }),
+      schema: RiskAssessmentSchema,
+    });
+
+    globalLogger.success(
+      `[Evaluator] Revisi selesai, menggunakan hasil revisi.`,
+    );
+    return revised.data;
+  } catch (error: any) {
+    // Jika evaluator/revisi gagal (mis. error API), tetap gunakan draft awal
+    // agar job tidak gagal total hanya karena QA step tambahan ini.
+    globalLogger.error(
+      `[Evaluator] Gagal menjalankan QA/revisi, memakai draft awal`,
+      error,
+    );
+    return draftRiskAssessment;
+  }
 }
 
 export async function updateRiskStatus(
