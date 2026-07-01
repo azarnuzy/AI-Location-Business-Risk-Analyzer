@@ -2,7 +2,7 @@ import { createParsedCompletion } from "@anvia/core";
 import { generateMarkdownReport } from "./markdown-generator.js";
 import { model } from "../../utils/openai-config.js";
 import { prisma } from "../../utils/prisma.js";
-import type { BpsIndicator } from "../../integrations/bps.js";
+import type { BpsIndicator } from "../../providers/bps.js";
 import {
   DemographicAnalysisSchema,
   CompetitiveAnalysisSchema,

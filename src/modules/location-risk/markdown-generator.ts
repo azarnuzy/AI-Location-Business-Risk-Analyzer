@@ -1,4 +1,4 @@
-import type { BpsIndicator } from "../../integrations/bps.js";
+import type { BpsIndicator } from "../../providers/bps.js";
 import type {
   DemographicAnalysisResult,
   CompetitiveAnalysisResult,

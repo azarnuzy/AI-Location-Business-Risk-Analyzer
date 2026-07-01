@@ -1,9 +1,12 @@
 import { Worker } from "bullmq";
-import { AILOCATIONRISK_QUEUE_NAME, connection } from "../../utils/queue-config.js";
-import { geocode } from "../../integrations/nominatim.js";
-import { tavilySearch } from "../../integrations/tavily.js";
-import { queryPOI } from "../../integrations/overpass.js";
-import { fetchBpsStatistics } from "../../integrations/bps.js";
+import {
+  AILOCATIONRISK_QUEUE_NAME,
+  connection,
+} from "../../utils/queue-config.js";
+import { geocode } from "../../providers/nominatim.js";
+import { tavilySearch } from "../../providers/tavily.js";
+import { queryPOI } from "../../providers/overpass.js";
+import { fetchBpsStatistics } from "../../providers/bps.js";
 import { buildContext } from "../../utils/context-builder.js";
 import { generateReport, updateRiskStatus } from "./services.js";
 import { mkdir } from "fs/promises";
@@ -68,24 +71,20 @@ export const locationRiskWorker = new Worker(
         currentDate,
         locationName,
         businessType,
-        bpsData.indicators
+        bpsData.indicators,
       );
 
       // 9. Convert Markdown → PDF
       await mkdir("reports", { recursive: true });
       const reportPath = `reports/${locationRiskId}.pdf`;
 
-      await mdToPdf(
-        { content: report.markdown },
-        { dest: reportPath }
-      );
+      await mdToPdf({ content: report.markdown }, { dest: reportPath });
 
       // 10 & 11. Update DB: status → "COMPLETED", reportPath, riskScore
       await updateRiskStatus(locationRiskId, "COMPLETED", {
         reportPath,
         riskScore: report.riskScore,
       });
-      
     } catch (error: any) {
       // 12. Jika ada error di step manapun
       await updateRiskStatus(locationRiskId, "FAILED", {
@@ -94,5 +93,5 @@ export const locationRiskWorker = new Worker(
       throw error;
     }
   },
-  { connection }
+  { connection },
 );
