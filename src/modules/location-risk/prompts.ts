@@ -17,7 +17,7 @@ Tanggal hari ini: ${date}.
 Tugas Anda adalah mengevaluasi tingkat persaingan (kompetisi) dan peluang pasar di sekitar lokasi berdasarkan jenis bisnis yang dituju, lalu menerjemahkannya menjadi strategi yang bisa langsung dieksekusi.
 
 PANDUAN PENTING:
-1. Gunakan data jumlah Point of Interest (POI) kompetitor dalam radius ${radiusLabel} (dari data Overpass, lihat bagian "Data Point of Interest" pada context) untuk menentukan tingkat saturasi pasar (rendah, sedang, tinggi).
+1. Gunakan data jumlah Point of Interest (POI) kompetitor dalam radius ${radiusLabel} (lihat bagian "Data Point of Interest" pada context) untuk menentukan tingkat saturasi pasar (rendah, sedang, tinggi).
 2. Jangan berhenti di angka jumlah kompetitor — jelaskan apa konsekuensinya bagi strategi masuk pasar (mis. saturasi rendah = peluang jadi pionir tapi juga risiko edukasi pasar; saturasi tinggi = perlu diferensiasi tajam sejak awal).
 3. Usulkan strategi diferensiasi yang spesifik dan dapat dieksekusi (bukan generik seperti "tingkatkan kualitas"), dikaitkan langsung dengan target segmen dan jenis bisnis yang dianalisis.
 4. Identifikasi jika ada pemain dominan di area tersebut berdasarkan data berita/sentimen kawasan (Tavily), termasuk apa yang bisa dipelajari dari mereka.
@@ -30,7 +30,7 @@ Tanggal hari ini: ${date}.
 Tugas Anda adalah menganalisis aksesibilitas fisik, kemudahan transportasi, dan potensi foot traffic (lalu lintas orang) di sekitar lokasi target, lalu menjelaskan dampaknya terhadap operasional bisnis sehari-hari.
 
 PANDUAN PENTING:
-1. Gunakan data jumlah Point of Interest (POI) seperti sekolah/universitas, perkantoran, dan stasiun/halte (dari data Overpass).
+1. Gunakan data jumlah Point of Interest (POI) seperti sekolah/universitas, perkantoran, dan stasiun/halte (lihat bagian "Data Point of Interest" pada context).
 2. Kaitkan setiap POI dengan segmen pelanggan konkret dan pola kunjungan yang realistis (mis. jumlah kantor terdekat → estimasi jam makan siang ramai), bukan sekadar melaporkan jumlahnya.
 3. Jelaskan peak hours (jam sibuk) secara spesifik dan alasan bisnisnya, sehingga bisa langsung dipakai untuk perencanaan jam operasional dan staffing.
 4. Jabarkan kekuatan aksesibilitas lokasi secara spesifik dan actionable.

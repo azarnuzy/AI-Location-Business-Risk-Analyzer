@@ -3,9 +3,9 @@ import {
   AILOCATIONRISK_QUEUE_NAME,
   connection,
 } from "../../utils/queue-config.js";
-import { geocode } from "../../providers/nominatim.js";
+import { geocode } from "../../providers/google-geocoding.js";
 import { tavilySearch } from "../../providers/tavily.js";
-import { queryPOI } from "../../providers/overpass.js";
+import { queryPOIGoogle } from "../../providers/google-places.js";
 import { fetchBpsStatistics } from "../../providers/bps.js";
 import { buildContext } from "../../utils/context-builder.js";
 import { resolveRadiusMeters, formatRadiusLabel } from "../../utils/radius.js";
@@ -67,9 +67,9 @@ export const locationRiskWorker = new Worker(
       );
 
       // 4. Setelah step 3 selesai [secara PARALLEL]
-      logger.info(`Mengambil data POI (Overpass) dan demografi (BPS)...`);
+      logger.info(`Mengambil data POI (Google Places) dan demografi (BPS)...`);
       const [poiData, bpsData] = await Promise.all([
-        queryPOI(geocodeResult.lat, geocodeResult.lng, businessType, radiusMeters),
+        queryPOIGoogle(geocodeResult.lat, geocodeResult.lng, businessType, radiusMeters),
         fetchBpsStatistics(geocodeResult.province),
       ]);
       logger.success(`Data POI dan BPS berhasil didapatkan.`);

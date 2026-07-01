@@ -29,7 +29,7 @@ export function generateMarkdownReport(data: {
   markdown += `**Lokasi:** ${locationName}\n`;
   markdown += `**Jenis Bisnis:** ${businessType}\n`;
   markdown += `**Tanggal Laporan:** ${data.date}\n\n`;
-  markdown += `*Disclaimer: Laporan ini dihasilkan secara otomatis oleh AI berdasarkan data eksternal dari Nominatim, Overpass, Tavily, dan BPS.*\n\n`;
+  markdown += `*Disclaimer: Laporan ini dihasilkan secara otomatis oleh AI berdasarkan data eksternal dari Google Maps Platform, Tavily, dan BPS.*\n\n`;
 
   markdown += `## 1. Executive Risk Summary\n\n`;
   markdown += `- **Risk Level:** ${riskAssessment.riskLevel}\n`;

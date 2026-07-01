@@ -62,7 +62,7 @@ function isBusinessRelevantIndicator(title: string): boolean {
   );
 }
 
-// Kasus di mana nama provinsi dari Nominatim (OSM) beda penulisan dengan domain_name BPS
+// Kasus di mana nama provinsi dari Google Geocoding beda penulisan dengan domain_name BPS
 const PROVINCE_ALIASES: Record<string, string> = {
   jakarta: "dki jakarta",
   yogyakarta: "di yogyakarta",

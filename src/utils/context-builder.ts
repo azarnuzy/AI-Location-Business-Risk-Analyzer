@@ -10,7 +10,7 @@ export function buildContext(input: {
   radiusMeters: number;
   umkData: string; // hasil Tavily search UMK
   areaNewsData: string; // hasil Tavily search berita kawasan
-  poiData: string; // hasil Overpass
+  poiData: string; // hasil Google Places
   bpsStatistics: string; // hasil fetchBpsStatistics(...).contextText
 }): string {
   const {
