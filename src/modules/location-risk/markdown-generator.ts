@@ -4,6 +4,12 @@ import type {
   AccessibilityAnalysisResult,
   RiskAssessmentResult,
 } from "./schema.js";
+import type { PoiCounts } from "../../providers/google-places.js";
+import type { BpsIndicator } from "../../providers/bps.js";
+
+function formatPoiCount(count: number): string {
+  return count >= 20 ? "20+ (batas maksimum pencarian)" : `${count}`;
+}
 
 export function generateMarkdownReport(data: {
   date: string;
@@ -14,6 +20,8 @@ export function generateMarkdownReport(data: {
   competitive: CompetitiveAnalysisResult;
   accessibility: AccessibilityAnalysisResult;
   riskAssessment: RiskAssessmentResult;
+  poiCounts: PoiCounts;
+  bpsIndicators: BpsIndicator[];
 }): string {
   const {
     locationName,
@@ -23,6 +31,8 @@ export function generateMarkdownReport(data: {
     competitive,
     accessibility,
     riskAssessment,
+    poiCounts,
+    bpsIndicators,
   } = data;
 
   let markdown = `# Business Location Risk Report\n\n`;
@@ -43,14 +53,35 @@ export function generateMarkdownReport(data: {
   });
   markdown += `\n`;
 
-  markdown += `## 2. Demographic & Economic Analysis\n\n`;
+  markdown += `## 2. Temuan Kunci (Data Lapangan)\n\n`;
+  markdown += `*Data berikut diambil langsung dari sumber (Google Places, BPS) tanpa diparafrasekan AI, sebagai referensi angka pasti.*\n\n`;
+  markdown += `**Point of Interest dalam radius ${radiusLabel}:**\n`;
+  markdown += `- Kompetitor (${businessType}): ${formatPoiCount(poiCounts.competitorCount)} tempat\n`;
+  markdown += `- Sekolah/Universitas: ${formatPoiCount(poiCounts.schoolCount)} tempat\n`;
+  markdown += `- Perkantoran: ${formatPoiCount(poiCounts.officeCount)} tempat\n`;
+  markdown += `- Stasiun/Halte Transportasi Umum: ${formatPoiCount(poiCounts.transitCount)} tempat\n\n`;
+
+  markdown += `**Statistik Resmi BPS:**\n`;
+  if (bpsIndicators.length === 0) {
+    markdown += `- Data statistik BPS tidak tersedia untuk lokasi ini.\n`;
+  } else {
+    bpsIndicators.forEach((indicator) => {
+      markdown += `- ${indicator.title}: ${indicator.value} ${indicator.unit} (${indicator.periode})\n`;
+    });
+  }
+  markdown += `\n`;
+
+  markdown += `## 3. Demographic & Economic Analysis\n\n`;
   markdown += `${demographic.summary}\n\n`;
   markdown += `- **Estimasi Penduduk:** ${demographic.estimatedPopulation}\n`;
   markdown += `- **Daya Beli:** ${demographic.purchasingPower}\n`;
   markdown += `- **UMK/UMR:** ${demographic.umkAmount}\n`;
   markdown += `- **Tren Ekonomi:** ${demographic.economicTrends}\n\n`;
 
-  markdown += `## 3. Competitive Landscape\n\n`;
+  markdown += `### Tantangan Ekonomi\n`;
+  markdown += `${demographic.economicChallenges}\n\n`;
+
+  markdown += `## 4. Competitive Landscape\n\n`;
   markdown += `- **Tingkat Saturasi:** ${competitive.marketSaturation}\n`;
   markdown += `- **Jumlah Kompetitor (Radius ${radiusLabel}):** ${competitive.competitorCount}\n`;
   markdown += `- **Pemain Dominan:** ${competitive.marketPlayers}\n`;
@@ -62,7 +93,10 @@ export function generateMarkdownReport(data: {
   });
   markdown += `\n`;
 
-  markdown += `## 4. Foot Traffic & Accessibility\n\n`;
+  markdown += `### Risiko Kompetitif\n`;
+  markdown += `${competitive.competitiveRisks}\n\n`;
+
+  markdown += `## 5. Foot Traffic & Accessibility\n\n`;
   markdown += `- **Akses Transportasi:** ${accessibility.proximityToTransit}\n`;
   markdown += `- **Sekolah/Universitas:** ${accessibility.proximityToUniversities}\n`;
   markdown += `- **Perkantoran:** ${accessibility.proximityToOffices}\n`;
@@ -80,7 +114,10 @@ export function generateMarkdownReport(data: {
   });
   markdown += `\n`;
 
-  markdown += `## 5. Risk Scoring Matrix\n\n`;
+  markdown += `## 6. Rekomendasi Operasional\n\n`;
+  markdown += `${riskAssessment.operationalRecommendation}\n\n`;
+
+  markdown += `## 7. Risk Scoring Matrix\n\n`;
   markdown += `| Aspek | Skor (1-10) |\n`;
   markdown += `|-------|------------:|\n`;
   markdown += `| Kepadatan Penduduk | ${riskAssessment.populationDensityScore} |\n`;

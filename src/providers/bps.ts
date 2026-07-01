@@ -18,7 +18,16 @@ interface BpsDomain {
 interface BpsListResponse<T> {
   status: string;
   "data-availability": string;
-  data: [{ page: number; pages: number; per_page?: number; count?: number; total: number }, T[]];
+  data: [
+    {
+      page: number;
+      pages: number;
+      per_page?: number;
+      count?: number;
+      total: number;
+    },
+    T[],
+  ];
 }
 
 interface BpsIndicatorRaw {
@@ -39,10 +48,6 @@ const BPS_API_BASE = "https://webapi.bps.go.id/v1/api";
 const BPS_USER_AGENT = "location-risk-endpoint/1.0";
 const FALLBACK_TEXT = "Data statistik BPS tidak tersedia untuk lokasi ini.";
 
-// BPS mengembalikan puluhan indikator strategis per domain (mis. nilai ekspor-impor,
-// indeks harga petani, statistik hotel, indeks demokrasi) yang tidak relevan untuk
-// menilai kelayakan lokasi bisnis. Kita hanya loloskan indikator yang benar-benar
-// menjelaskan ukuran pasar, daya beli, dan tren ekonomi lokal.
 const RELEVANT_INDICATOR_KEYWORDS = [
   "jumlah penduduk provinsi",
   "kepadatan penduduk",
@@ -62,7 +67,6 @@ function isBusinessRelevantIndicator(title: string): boolean {
   );
 }
 
-// Kasus di mana nama provinsi dari Google Geocoding beda penulisan dengan domain_name BPS
 const PROVINCE_ALIASES: Record<string, string> = {
   jakarta: "dki jakarta",
   yogyakarta: "di yogyakarta",
@@ -125,7 +129,9 @@ async function getProvinceDomains(): Promise<BpsDomain[]> {
   if (domains.length > 0) {
     try {
       await redis.set(cacheKey, JSON.stringify(domains), "EX", 604800);
-      globalLogger.success(`[BPS] Successfully fetched and cached province domains`);
+      globalLogger.success(
+        `[BPS] Successfully fetched and cached province domains`,
+      );
     } catch (error) {
       globalLogger.error(`[BPS] Redis set error`, error);
     }
@@ -162,7 +168,9 @@ export async function getStrategicIndicators(
   try {
     const cachedData = await redis.get(cacheKey);
     if (cachedData) {
-      globalLogger.info(`[BPS] Using cached indicators for domain: ${domainId}`);
+      globalLogger.info(
+        `[BPS] Using cached indicators for domain: ${domainId}`,
+      );
       return JSON.parse(cachedData);
     }
   } catch (error) {
@@ -211,7 +219,9 @@ export async function getStrategicIndicators(
 
   try {
     await redis.set(cacheKey, JSON.stringify(indicators), "EX", 43200);
-    globalLogger.success(`[BPS] Successfully fetched and cached ${indicators.length} relevant indicators for domain: ${domainId}`);
+    globalLogger.success(
+      `[BPS] Successfully fetched and cached ${indicators.length} relevant indicators for domain: ${domainId}`,
+    );
   } catch (error) {
     globalLogger.error(`[BPS] Redis set error`, error);
   }

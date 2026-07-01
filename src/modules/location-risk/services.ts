@@ -3,6 +3,8 @@ import { generateMarkdownReport } from "./markdown-generator.js";
 import { model } from "../../utils/openai-config.js";
 import { prisma } from "../../utils/prisma.js";
 import { formatRadiusLabel } from "../../utils/radius.js";
+import type { PoiCounts } from "../../providers/google-places.js";
+import type { BpsIndicator } from "../../providers/bps.js";
 import {
   DemographicAnalysisSchema,
   CompetitiveAnalysisSchema,
@@ -22,6 +24,10 @@ export async function generateReport(
   locationName: string,
   businessType: string,
   radiusMeters: number,
+  rawFindings: {
+    poiCounts: PoiCounts;
+    bpsIndicators: BpsIndicator[];
+  },
 ) {
   const radiusLabel = formatRadiusLabel(radiusMeters);
 
@@ -76,6 +82,8 @@ export async function generateReport(
     competitive: competitive.data,
     accessibility: accessibility.data,
     riskAssessment: riskAssessment.data,
+    poiCounts: rawFindings.poiCounts,
+    bpsIndicators: rawFindings.bpsIndicators,
   });
 
   return {

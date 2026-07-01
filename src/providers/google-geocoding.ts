@@ -3,9 +3,6 @@ import { globalLogger } from "../utils/logger.js";
 
 const GEOCODING_API_BASE = "https://maps.googleapis.com/maps/api/geocode/json";
 
-// Tipe region administratif (bukan alamat/titik spesifik) di taksonomi Geocoding API:
-// https://developers.google.com/maps/documentation/geocoding/requests-geocoding#Types
-// Dipakai untuk menentukan radius pencarian POI (area umum butuh radius lebih luas).
 const GENERAL_AREA_TYPES = new Set([
   "country",
   "administrative_area_level_1",
@@ -66,7 +63,9 @@ export async function geocode(locationName: string): Promise<{
     globalLogger.error(`[GoogleGeocoding] Redis get error`, error);
   }
 
-  globalLogger.info(`[GoogleGeocoding] Fetching geocoding data for: ${locationName}`);
+  globalLogger.info(
+    `[GoogleGeocoding] Fetching geocoding data for: ${locationName}`,
+  );
   try {
     const url = new URL(GEOCODING_API_BASE);
     url.searchParams.append("address", locationName);
@@ -94,8 +93,9 @@ export async function geocode(locationName: string): Promise<{
     const lat = top.geometry.location.lat;
     const lng = top.geometry.location.lng;
     const province =
-      top.address_components.find((c) => c.types.includes("administrative_area_level_1"))
-        ?.long_name ?? null;
+      top.address_components.find((c) =>
+        c.types.includes("administrative_area_level_1"),
+      )?.long_name ?? null;
     const isGeneralArea = top.types.some((t) => GENERAL_AREA_TYPES.has(t));
 
     const result = { lat, lng, province, isGeneralArea };

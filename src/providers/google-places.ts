@@ -3,8 +3,8 @@ import { globalLogger } from "../utils/logger.js";
 import { formatRadiusLabel } from "../utils/radius.js";
 
 const PLACES_API_BASE = "https://places.googleapis.com/v1/places";
-const CACHE_TTL_SECONDS = 21600; // 6 jam
-const MAX_RESULT_COUNT = 20; // batas maksimum per request di Places API (New)
+const CACHE_TTL_SECONDS = 21600;
+const MAX_RESULT_COUNT = 20;
 
 const OFFICE_TYPES = ["corporate_office", "coworking_space", "business_center"];
 const EDUCATION_TYPES = [
@@ -107,8 +107,6 @@ async function textSearchCompetitorCount(
     body: JSON.stringify({
       textQuery: businessType,
       maxResultCount: MAX_RESULT_COUNT,
-      // Text Search (New) cuma dukung locationBias, bukan locationRestriction,
-      // jadi hasilnya bisa jatuh di luar radius — difilter manual di bawah.
       locationBias: {
         circle: {
           center: { latitude: lat, longitude: lng },
@@ -139,12 +137,39 @@ async function textSearchCompetitorCount(
   }).length;
 }
 
+export interface PoiCounts {
+  competitorCount: number;
+  schoolCount: number;
+  officeCount: number;
+  transitCount: number;
+}
+
+export interface PoiResult {
+  contextText: string;
+  counts: PoiCounts;
+}
+
+function buildPoiResult(
+  radiusMeters: number,
+  businessType: string,
+  counts: PoiCounts,
+): PoiResult {
+  const { competitorCount, schoolCount, officeCount, transitCount } = counts;
+  const contextText = `POI dalam radius ${formatRadiusLabel(radiusMeters)} (sumber: Google Places):
+- Kompetitor (${businessType}): ${formatCount(competitorCount)} tempat
+- Universitas/sekolah: ${formatCount(schoolCount)} tempat
+- Perkantoran: ${formatCount(officeCount)} tempat
+- Stasiun/halte transportasi: ${formatCount(transitCount)} tempat`;
+
+  return { contextText, counts };
+}
+
 export async function queryPOIGoogle(
   lat: number,
   lng: number,
   businessType: string,
   radiusMeters: number,
-): Promise<string> {
+): Promise<PoiResult> {
   if (!process.env.GOOGLE_MAPS_API_KEY) {
     throw new Error(
       "GOOGLE_MAPS_API_KEY tidak diset. Tambahkan API key Google Maps di file .env.",
@@ -159,7 +184,7 @@ export async function queryPOIGoogle(
       globalLogger.info(
         `[GooglePlaces] Using cached POI data for: ${lat}, ${lng}, ${businessType}`,
       );
-      return cachedData;
+      return JSON.parse(cachedData) as PoiResult;
     }
   } catch (error) {
     globalLogger.error(`[GooglePlaces] Redis get error`, error);
@@ -178,14 +203,15 @@ export async function queryPOIGoogle(
         nearbyTypeCount(lat, lng, radiusMeters, TRANSIT_TYPES),
       ]);
 
-    const summary = `POI dalam radius ${formatRadiusLabel(radiusMeters)} (sumber: Google Places):
-- Kompetitor (${businessType}): ${formatCount(competitorCount)} tempat
-- Universitas/sekolah: ${formatCount(schoolCount)} tempat
-- Perkantoran: ${formatCount(officeCount)} tempat
-- Stasiun/halte transportasi: ${formatCount(transitCount)} tempat`;
+    const result = buildPoiResult(radiusMeters, businessType, {
+      competitorCount,
+      schoolCount,
+      officeCount,
+      transitCount,
+    });
 
     try {
-      await redis.set(cacheKey, summary, "EX", CACHE_TTL_SECONDS);
+      await redis.set(cacheKey, JSON.stringify(result), "EX", CACHE_TTL_SECONDS);
       globalLogger.success(
         `[GooglePlaces] Found POIs: ${competitorCount} competitors, ${schoolCount} schools, ${officeCount} offices, ${transitCount} stations`,
       );
@@ -193,7 +219,7 @@ export async function queryPOIGoogle(
       globalLogger.error(`[GooglePlaces] Redis set error`, error);
     }
 
-    return summary;
+    return result;
   } catch (error) {
     globalLogger.error(`[GooglePlaces] Query error`, error);
     throw error;

@@ -22,7 +22,8 @@ export const DemographicAnalysisSchema = z.object({
   umkAmount: z.string().describe("UMK/UMR kota dari data Tavily"),
   purchasingPower: z.string().describe("Daya beli dan profil konsumen lokal, rujuk ke Pengeluaran per Kapita / Gini Ratio BPS jika tersedia di context"),
   economicTrends: z.string().describe("Tren ekonomi kawasan, rujuk ke pertumbuhan PDRB / inflasi BPS jika tersedia di context"),
-  summary: z.string().describe("Ringkasan analisis demografis singkat")
+  economicChallenges: z.string().describe("Tantangan atau kondisi ekonomi riil yang bisa menghambat bisnis di area ini (mis. inflasi tinggi, pengangguran, daya beli lemah, ketimpangan/gini ratio tinggi) berdasarkan data BPS/Tavily di context. WAJIB diisi dengan sesuatu yang konkret — jangan menulis 'tidak ada tantangan berarti' kecuali data benar-benar mendukung"),
+  summary: z.string().describe("Ringkasan analisis demografis singkat, mencakup sisi positif maupun tantangan")
 });
 export type DemographicAnalysisResult = z.infer<typeof DemographicAnalysisSchema>;
 
@@ -31,7 +32,8 @@ export const CompetitiveAnalysisSchema = z.object({
   marketSaturation: z.enum(["rendah", "sedang", "tinggi"]).describe("Level saturasi pasar"),
   differentiation: z.array(z.string()).describe("Daftar diferensiasi yang bisa diambil"),
   marketPlayers: z.string().describe("Pemain dominan di area jika ada"),
-  competitiveAdvantage: z.string().describe("Keunggulan kompetitif yang realistis")
+  competitiveAdvantage: z.string().describe("Keunggulan kompetitif yang realistis"),
+  competitiveRisks: z.string().describe("Risiko/kelemahan kompetitif riil bagi bisnis baru (mis. loyalitas pelanggan ke pemain lama, barrier to entry, perang harga, kejenuhan pasar) — WAJIB diisi konkret, bukan sekadar 'tidak ada risiko berarti'")
 });
 export type CompetitiveAnalysisResult = z.infer<typeof CompetitiveAnalysisSchema>;
 
@@ -56,6 +58,7 @@ export const RiskAssessmentSchema = z.object({
   verdict: z.enum(["Go", "Conditional Go", "No-Go"]).describe("Rekomendasi final"),
   mainOpportunity: z.string().describe("Peluang terbesar"),
   mainThreat: z.string().describe("Risiko terbesar"),
-  immediateActions: z.array(z.string()).describe("3 action items jika go")
+  immediateActions: z.array(z.string()).describe("3 action items jika go"),
+  operationalRecommendation: z.string().describe("Rekomendasi konkret cara menjalankan bisnis ini sesuai kondisi ekonomi & pasar riil di lokasi (mis. strategi harga, efisiensi biaya operasional, jam operasional/staffing, model penjualan) — harus spesifik dan merujuk pada temuan/angka dari data, bukan saran generik seperti 'kelola bisnis dengan baik'")
 });
 export type RiskAssessmentResult = z.infer<typeof RiskAssessmentSchema>;

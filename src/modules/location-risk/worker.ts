@@ -86,7 +86,7 @@ export const locationRiskWorker = new Worker(
         radiusMeters,
         umkData,
         areaNewsData,
-        poiData,
+        poiData: poiData.contextText,
         bpsStatistics: bpsData.contextText,
       });
 
@@ -100,6 +100,10 @@ export const locationRiskWorker = new Worker(
         locationName,
         businessType,
         radiusMeters,
+        {
+          poiCounts: poiData.counts,
+          bpsIndicators: bpsData.indicators,
+        },
       );
       logger.success(`Laporan AI berhasil dibuat dengan skor risiko: ${report.riskScore}`);
 
