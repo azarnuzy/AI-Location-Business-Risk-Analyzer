@@ -1,0 +1,66 @@
+import { Worker } from "bullmq";
+import { AILOCATIONRISK_QUEUE_NAME, connection } from "../../utils/queue-config.js";
+import { geocode } from "../../utils/nominatim.js";
+import { tavilySearch } from "../../utils/tavily.js";
+import { queryPOI } from "../../utils/overpass.js";
+import { fetchBpsStatistics } from "../../utils/bps.js";
+import { buildContext } from "../../utils/context-builder.js";
+import { generateReport, updateRiskStatus } from "./services.js";
+import { mkdir } from "fs/promises";
+import { mdToPdf } from "md-to-pdf";
+export const locationRiskWorker = new Worker(AILOCATIONRISK_QUEUE_NAME, async (job) => {
+    const { locationRiskId, locationName, businessType, targetSegment, investmentScale, additionalContext, } = job.data;
+    try {
+        // 2. Update DB: status → "PROCESSING"
+        await updateRiskStatus(locationRiskId, "PROCESSING");
+        // 3. Fetch data eksternal [secara PARALLEL dengan Promise.all]
+        const currentYear = new Date().getFullYear();
+        const umkQuery = `UMK UMR ${locationName} ${currentYear}`;
+        const newsQuery = `perkembangan kawasan ${locationName} bisnis properti`;
+        const [geocodeResult, umkData, areaNewsData] = await Promise.all([
+            geocode(locationName),
+            tavilySearch(umkQuery),
+            tavilySearch(newsQuery),
+        ]);
+        if (!geocodeResult) {
+            throw new Error("Gagal mendapatkan koordinat untuk lokasi tersebut.");
+        }
+        // 4. Setelah step 3 selesai [secara PARALLEL]
+        const [poiData, bpsData] = await Promise.all([
+            queryPOI(geocodeResult.lat, geocodeResult.lng, businessType),
+            fetchBpsStatistics(geocodeResult.province),
+        ]);
+        // 5. Bangun context string
+        const context = buildContext({
+            locationName,
+            businessType,
+            targetSegment,
+            investmentScale,
+            additionalContext,
+            coordinates: { lat: geocodeResult.lat, lng: geocodeResult.lng },
+            umkData,
+            areaNewsData,
+            poiData,
+            bpsStatistics: bpsData.contextText,
+        });
+        const currentDate = new Date().toISOString();
+        // 6 & 7. Run 4 SPECIALIST ANALYSTS via generateReport
+        const report = await generateReport(context, currentDate, locationName, businessType, bpsData.indicators);
+        // 9. Convert Markdown → PDF
+        await mkdir("reports", { recursive: true });
+        const reportPath = `reports/${locationRiskId}.pdf`;
+        await mdToPdf({ content: report.markdown }, { dest: reportPath });
+        // 10 & 11. Update DB: status → "COMPLETED", reportPath, riskScore
+        await updateRiskStatus(locationRiskId, "COMPLETED", {
+            reportPath,
+            riskScore: report.riskScore,
+        });
+    }
+    catch (error) {
+        // 12. Jika ada error di step manapun
+        await updateRiskStatus(locationRiskId, "FAILED", {
+            errorMessage: error.message || "Unknown error occurred",
+        });
+        throw error;
+    }
+}, { connection });
